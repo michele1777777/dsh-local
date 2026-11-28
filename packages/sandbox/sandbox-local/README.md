@@ -45,6 +45,8 @@ Load the sandbox service and mount the provider; the defaults below are the sele
 | `runnerCommand` | `[]` | Custom runner argv; bwrap-compatible profile arguments are appended, full enforcement is asserted, and built-in selection and probes are skipped |
 | `runnerFailureSignatures` | `[]` | Case-insensitive stderr substrings identifying the custom runner's own failure dialect; required with `runnerCommand` |
 | `probeTimeoutMs` | `5,000` | Timeout for each functional probe of a competing runner candidate |
+| `devices` | `[]` | Host device paths under `/dev` (such as `/dev/dri` or `/dev/nvidia0`) that confined commands may open read-write, for GPU programs; bwrap binds them into its fresh `/dev`, Landlock grants them, and missing ones are skipped |
+| `tmpBinds` | `[]` | Host paths under `/tmp` (such as the X11 socket directory `/tmp/.X11-unix`) kept visible read-only inside bwrap's private `/tmp` under `workspace-write`, for windowed programs |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-sandbox-local) is the exhaustive source for every accepted field and its JSDoc.
 
@@ -74,7 +76,7 @@ Selection is by platform first, probes second: each platform has a runner chain 
 
 ### Platform profiles
 
-The bwrap profile combines a read-only host root, a fresh `/dev`, and `/proc` from a private PID namespace — commands manage their descendants but cannot see host processes, so procfs magic links cannot bypass the mounts; `workspace-write` adds an ephemeral `/tmp` and writable binds for the workspace and each explicit extra root. The [historical private-PID note](../../../.agents/notes/archived/bug-fix/2026-08-06-bwrap-private-pid-namespace.md) records the boundary.
+The bwrap profile combines a read-only host root, a fresh `/dev`, and `/proc` from a private PID namespace — commands manage their descendants but cannot see host processes, so procfs magic links cannot bypass the mounts; `workspace-write` adds an ephemeral `/tmp` and writable binds for the workspace and each explicit extra root. The configured `devices` are bound read-write into the fresh `/dev` in every mode, and the configured `tmpBinds` read-only into the private `/tmp`; both widen what a confined command can reach without granting any filesystem write. A device reaches its hardware, and an X11 socket reaches the X server and through it other X11 windows, so the lists stay empty unless the deployment needs GPU or window access. The [historical private-PID note](../../../.agents/notes/archived/bug-fix/2026-08-06-bwrap-private-pid-namespace.md) records the boundary.
 
 The `@deepseek-ai/node-addon-system/landlock-run` API supplies the platform launcher, functional probe, and grant vocabulary; this provider maps mode to grants only, keeping path resolution and probe parsing with the versioned binary.
 

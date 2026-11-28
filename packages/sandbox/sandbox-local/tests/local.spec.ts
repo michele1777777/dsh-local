@@ -157,6 +157,48 @@ describe('profile dialects', () => {
   })
 })
 
+describe('host access config', () => {
+  const ACCESS = { devices: ['/dev/nvidia0', '/dev/dri'], tmpBinds: ['/tmp/.X11-unix'] }
+
+  it('bwrap binds each device into the fresh /dev and, under workspace-write, each /tmp path read-only', () => {
+    expect(bwrapProfileArgs(WW, ACCESS)).toEqual([
+      '--ro-bind', '/', '/', '--dev', '/dev', '--dev-bind-try', '/dev/nvidia0', '/dev/nvidia0', '--dev-bind-try', '/dev/dri', '/dev/dri',
+      '--unshare-pid', '--proc', '/proc', '--die-with-parent',
+      '--tmpfs', '/tmp', '--ro-bind-try', '/tmp/.X11-unix', '/tmp/.X11-unix', '--bind', '/ws', '/ws',
+    ])
+  })
+
+  it('bwrap read-only keeps the devices and needs no /tmp bind, since the host /tmp stays visible', () => {
+    expect(bwrapProfileArgs(RO, ACCESS)).toEqual([
+      '--ro-bind', '/', '/', '--dev', '/dev', '--dev-bind-try', '/dev/nvidia0', '/dev/nvidia0', '--dev-bind-try', '/dev/dri', '/dev/dri',
+      '--unshare-pid', '--proc', '/proc', '--die-with-parent',
+    ])
+  })
+
+  it('landlock grants the devices present on the host read-write and skips missing ones', () => {
+    const access = { devices: ['/dev/zero', '/dev/dsh-missing-device'], tmpBinds: ['/tmp/.X11-unix'] }
+    expect(landlockProfileArgs(RO, access)).toEqual(['--ro', '/', '--rw', '/dev/null', '--rw', '/dev/zero'])
+    expect(landlockProfileArgs(WW, access)).toEqual(['--ro', '/', '--rw', '/dev/null', '--rw', '/dev/zero', '--rw', '/tmp', '--rw', '/ws'])
+  })
+
+  it('the selected runner and a configured runner both receive the configured host access', async () => {
+    const { sandbox } = await setup(ACCESS, { platform: 'linux', probeBwrap: () => true })
+    expect((await sandbox.confine(['true'], WW)).argv).toEqual(['bwrap', ...bwrapProfileArgs(WW, ACCESS), '--', 'true'])
+    const custom = await setup({ ...ACCESS, runnerCommand: ['fake-runner'], runnerFailureSignatures: ['fake-runner: refused'] })
+    expect((await custom.sandbox.confine(['true'], WW)).argv).toEqual(['fake-runner', ...bwrapProfileArgs(WW, ACCESS), '--', 'true'])
+  })
+
+  it.each([
+    [{ devices: ['dev/dri'] }, 'devices entries must be absolute paths under /dev/'],
+    [{ devices: ['/home/user'] }, 'devices entries must be absolute paths under /dev/'],
+    [{ devices: ['/dev/'] }, 'devices entries must be absolute paths under /dev/'],
+    [{ devices: ['/dev/../home'] }, 'devices entries must be absolute paths under /dev/'],
+    [{ tmpBinds: ['/run/user/1000'] }, 'tmpBinds entries must be absolute paths under /tmp/'],
+  ])('rejects host path config %j at load', async (config, message) => {
+    await expect(setup(config)).rejects.toThrow(message)
+  })
+})
+
 describe('runnerCommand config', () => {
   it('a non-empty runnerCommand skips the chain: runner argv + bwrap-shaped profile + -- + caller argv, asserted full', async () => {
     const probeBwrap = vi.fn(() => false)

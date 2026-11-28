@@ -45,6 +45,8 @@ kind: "package-reference"
 | `runnerCommand` | `[]` | 自定义 runner argv；会追加 bwrap 兼容的 profile 参数，断言完全强制执行，并跳过内置选择与探测 |
 | `runnerFailureSignatures` | `[]` | 识别自定义 runner 自身失败方言的不区分大小写 stderr 子串；与 `runnerCommand` 搭配必需 |
 | `probeTimeoutMs` | `5,000` | 每次竞争 runner 候选功能探测的超时时间 |
+| `devices` | `[]` | 受限命令可读写打开的 `/dev` 下主机设备路径（如 `/dev/dri` 或 `/dev/nvidia0`），供 GPU 程序使用；bwrap 将其绑定到新建的 `/dev`，Landlock 授予读写，主机上不存在的路径会被跳过 |
+| `tmpBinds` | `[]` | 在 `workspace-write` 下于 bwrap 私有 `/tmp` 中以只读方式保持可见的 `/tmp` 下主机路径（如 X11 套接字目录 `/tmp/.X11-unix`），供窗口程序使用 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-sandbox-local)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
@@ -74,7 +76,7 @@ Seatbelt、bwrap 和 Landlock 在 `workspace-write` 下包含策略显式指定�
 
 ### 平台 profile
 
-bwrap profile 组合只读宿主根目录、全新 `/dev` 与私有 PID 命名空间中的 `/proc`——命令可管理其后代，但看不到宿主进程，因此 procfs 魔法链接无法绕过挂载；`workspace-write` 另加临时的 `/tmp` 与工作区与每个显式额外根目录的可写绑定挂载。[历史私有 PID 笔记](../../../.agents/notes/archived/bug-fix/2026-08-06-bwrap-private-pid-namespace.md)记录该边界。
+bwrap profile 组合只读宿主根目录、全新 `/dev` 与私有 PID 命名空间中的 `/proc`——命令可管理其后代，但看不到宿主进程，因此 procfs 魔法链接无法绕过挂载；`workspace-write` 另加临时的 `/tmp` 与工作区与每个显式额外根目录的可写绑定挂载。配置的 `devices` 在所有模式下以读写方式绑定到新建的 `/dev`，配置的 `tmpBinds` 以只读方式绑定到私有 `/tmp`；两者扩大受限命令可触及的范围，但不授予任何文件系统写入。设备可触及其硬件，X11 套接字可触及 X 服务器并经由它触及其他 X11 窗口，因此除非部署需要 GPU 或窗口访问，这两个列表保持为空。[历史私有 PID 笔记](../../../.agents/notes/archived/bug-fix/2026-08-06-bwrap-private-pid-namespace.md)记录该边界。
 
 `@deepseek-ai/node-addon-system/landlock-run` API 提供平台 launcher、功能探测与授权词汇；此提供方只做模式到授权的映射，把路径解析与探测解析保留在带版本的 binary 中。
 

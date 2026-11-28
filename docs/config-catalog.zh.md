@@ -3223,6 +3223,20 @@ export interface Config {
   runnerFailureSignatures?: string[]
   /** Positive timeout for each functional probe; zero would mean unbounded to Node. */
   probeTimeoutMs?: number
+  /**
+   * Absolute host device paths under `/dev` (files or directories, such as `/dev/dri` or `/dev/nvidia0`) that confined
+   * commands may open for reading and writing, in every mode; GPU programs need them. bwrap binds each into its fresh
+   * `/dev` and Landlock grants each read-write; paths missing on the host are skipped when a command starts. Seatbelt
+   * and the Windows ACL runner ignore the list. A device grant reaches the hardware, not the filesystem.
+   */
+  devices?: string[]
+  /**
+   * Absolute host paths under `/tmp` that stay visible, read-only, inside bwrap's private `/tmp` under
+   * `workspace-write`, such as the X11 socket directory `/tmp/.X11-unix` that windowed programs connect to. Paths
+   * missing on the host are skipped. Landlock and Seatbelt confine the host `/tmp` in place and the Windows ACL runner
+   * ignores the list. An X11 socket lets the command talk to the X server, which also reaches other X11 windows.
+   */
+  tmpBinds?: string[]
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-sandbox-local -->
