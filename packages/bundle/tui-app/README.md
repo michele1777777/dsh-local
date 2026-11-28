@@ -44,7 +44,7 @@ dsh --model provider/model --effort high
 dsh --preset standard                    # new sessions only
 ```
 
-`dsh continue` is the long form of `dsh -c`. Resume keeps the saved preset, working directory and persisted model state; `--preset` with resume or continue is rejected rather than changing the session's tool plane, and `--resume` with `--continue` is rejected as contradictory. A resume argument that is not an exact session ID is accepted as an ID prefix or an exact title only when it matches one session.
+`dsh continue` is the long form of `dsh -c`. Resume keeps the saved preset, working directory and persisted model state; `--preset` with resume or continue is rejected rather than changing the session's tool plane, and `--resume` with `--continue` is rejected as contradictory. A resume argument that is not an exact session ID is accepted as an ID prefix or an exact title only when it matches one session. Esc in the session picker that `dsh resume` opens, before a session is chosen, exits dsh (its footer reads `Esc quit`); the picker opened by `/resume` inside a chat closes back to it.
 
 Session selection excludes blank and delegated subagent sessions, but includes human forks. Search matches displayed titles, IDs, directories and dates, and also queries saved message content through the existing controller search API; matches stay inside the picker's current directory or all-directories scope and retain the core's result limit. Tab switches that scope. The selected row's preview shows message and tool-call counts, the directory, and first-prompt and last-answer excerpts; it reads a detached log through `sessionQuery.readSession` without activating an Agent, and it is shown beside the list from 96 columns and at least 12 rows; on a narrower terminal it is stacked under the list when the terminal has at least 18 rows. A click selects a row; Enter or **Resume** opens it. Stop the active turn and send or detach staged attachments before changing sessions.
 
@@ -83,6 +83,7 @@ Themes: `DSH_TUI_THEME=light` or `mono` chooses the initial palette and `NO_COLO
 | Key | Action |
 | --- | --- |
 | Enter | Send; run an exact command, or run the highlighted slash suggestion |
+| `!` on an empty prompt | Shell mode: the rules turn pink with `shell command` and the line starts with `!`; Enter runs the command; Backspace or Esc on the empty draft returns to the prompt |
 | Enter while a turn runs | Steer it: the agent reads the message at its next step |
 | Tab while a turn runs | Queue the draft for the next turn instead |
 | Enter on an empty prompt | Send pending messages now: a running shell command moves to the background, otherwise active work is interrupted; at idle, start their turn |
@@ -121,7 +122,7 @@ Themes: `DSH_TUI_THEME=light` or `mono` chooses the initial palette and `NO_COLO
 | `r` in transcript | Toggle raw tool arguments/results in the document |
 | Ctrl+F | Search the rendered conversation rows |
 | Enter, then `n` / `N` in search | Finish query editing; next / previous match |
-| Esc | Close the Keys box, clear a selection, dismiss the slash menu, close search or a panel, or interrupt active work |
+| Esc | Close the Keys box, clear a selection, dismiss the slash menu, close search or a panel, stop a running `!` command, or interrupt active work |
 | Click the preset in the status line / `/permission` | Show the active session preset and choose from the live permission catalog; the status line names the preset only when it differs from the default |
 | Ctrl+C | Copy the current selection, cancel running work, or clear the draft; pressed twice within 1.5 s when idle and empty, exit |
 | Ctrl+D with empty draft | Cancel, save and exit |
@@ -129,6 +130,8 @@ Themes: `DSH_TUI_THEME=light` or `mono` chooses the initial palette and `NO_COLO
 Editor movement and deletion respect grapheme boundaries. Keyboard encodings and ambiguous-width Unicode characters depend on the terminal. Key-repeat events reported by the terminal are ignored. Queued messages and short-lived messages sit above the composer's top rule, and staged files are chips on that rule. A failed local action, such as a command without its argument, shows there with the command's correct form until the next keystroke; other messages clear after five seconds; both clear when a prompt or command is sent, and neither enters the conversation.
 
 Queued messages are numbered rows above the composer, each with `next turn` or `this turn`, its text and a `×` that removes it; beyond three, one row reads `+N more queued · /tasks lists them`. Chips that do not fit on the top rule are counted as `+N more`, and the `×` on each chip removes its file. The command palette marks its chosen command with a selection background across the row and shows the position (`1 of N`) on the left of its footer, with the keys on the right. Search (Ctrl+F or Ctrl+R) takes the composer's line as a search field with a `⌕` mark, the match position and the keys that apply on the right; only the matched text is marked, and the first match on the row the search is on is filled in the accent colour.
+
+A shell command typed after `!` runs in `bash -c` in the session's working directory, in the user's own environment and outside the agent's sandbox, with no standard input. Its output streams into the conversation as a `! <command>` item with a pink dotted rail, folded to the last six lines; Esc sends Ctrl+C (SIGINT) to the command's process group and a second Esc kills it. When the command ends, its stdout, stderr and ending are staged as a chip named `! <command>` and go with the next prompt as a text part, in `<bash-input>`, `<bash-stdout>`, `<bash-stderr>` and `<bash-exit>` tags after the line `I ran this command in my terminal, outside your sandbox:`; Enter on an empty prompt sends them alone, and the chip's `×` drops them. The model therefore reads the output only as part of a user message, which the session log records; a sent message shows each command as `! <command> · output sent` instead of its output. `shellOutputMaxChars` (default 30,000) bounds stdout and stderr each, keeping their ends. History keeps shell commands with their `!`, and recalling one returns to shell mode. The line-oriented mode runs lines starting with `!` the same way.
 
 ### Steering and queueing
 

@@ -79,6 +79,18 @@ export interface NoticeItem {
   settled: true
 }
 
+/** A shell command the person ran with `!`; chat-owned, never read back from the session log. */
+export interface ShellItem {
+  kind: 'shell'
+  id: string
+  command: string
+  /** Standard output and error as they arrived. */
+  output: string
+  /** How it ended; undefined while it runs. */
+  outcome?: { exitCode: number | null; signal: string | null }
+  settled: boolean
+}
+
 /** One judged tool output of a Laya pruning pass. */
 export interface LayaEntry {
   label: string
@@ -105,7 +117,7 @@ export interface LayaItem {
 }
 
 /** One transcript entry; `settled` items never change again. */
-export type Item = UserItem | AssistantItem | ToolItem | CommandItem | NoticeItem | LayaItem
+export type Item = UserItem | AssistantItem | ToolItem | CommandItem | NoticeItem | LayaItem | ShellItem
 
 /** Token usage reported by the most recent model request. */
 export interface Usage {
@@ -235,6 +247,18 @@ export function addUser(t: Transcript, text: string, queued: boolean): UserItem 
  */
 export function addNotice(t: Transcript, text: string, level: NoticeItem['level'] = 'info'): void {
   t.items.push({ kind: 'notice', id: mint(t, 'notice'), text, level, settled: true })
+}
+
+/**
+ * Append a running shell command.
+ * @param t - the transcript, mutated.
+ * @param command - the command line, without the leading `!`.
+ * @returns the appended item, to which output and the outcome are added as they arrive.
+ */
+export function addShell(t: Transcript, command: string): ShellItem {
+  const item: ShellItem = { kind: 'shell', id: mint(t, 'shell'), command, output: '', settled: false }
+  t.items.push(item)
+  return item
 }
 
 /** The assistant item the live stream grows, created on the first delta. */

@@ -96,6 +96,13 @@ function panelName(panel: Exclude<Panel, 'transcript'>): string {
 export interface Controller {
   submit(text: string, gesture?: SubmitGesture): Promise<void>
   runCommand(line: string): Promise<void>
+  /** Runs a `!` command in the person's shell and stages its output for the next prompt; settles when it ends. */
+  runShell?(command: string): Promise<void>
+  /**
+   * Stops the running `!` command: Ctrl+C first, a kill on later calls.
+   * @returns whether a command was running.
+   */
+  stopShell?(): boolean
   followJob?(id: NonNullable<ChatState['selectedJob']>, signal: AbortSignal): Promise<void>
   sendQueue?(): Promise<void>
   cancel(): void
@@ -168,6 +175,8 @@ export function App({ store, controller, terminal, animations }: {
   const [stash, setStash] = useState<EditorState | undefined>(undefined)
   const [history, setHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState<number | undefined>(undefined)
+  // `!` on an empty draft: the draft is a shell command for the person's own shell, not a prompt.
+  const [shellMode, setShellMode] = useState(false)
   const [composerScroll, setComposerScroll] = useState<number | undefined>(undefined)
 
   const [anchor, setAnchor] = useState<Anchor | null>(null)
@@ -363,9 +372,14 @@ export function App({ store, controller, terminal, animations }: {
     setPastedBlocks(blocks => referenced(next.text, blocks))
     setComposerScroll(undefined)
   }
+  // History keeps shell commands with their `!`; recalling one returns to shell mode.
+  const recall = (entry: string, update: (next: EditorState) => void = setEditor): void => {
+    setShellMode(entry.startsWith('!'))
+    update(editorAtEnd(entry.startsWith('!') ? entry.slice(1) : entry))
+  }
 
   const allCommands = useMemo(() => controller.commands(), [controller, state.sessionId, state.preset, state.skills])
-  const namingCmd = isNamingCommand(editor.text) && dismissedCommand !== editor.text
+  const namingCmd = !shellMode && isNamingCommand(editor.text) && dismissedCommand !== editor.text
   const palette = useMemo(() => paletteView(namingCmd ? allCommands : [], editor.text, paletteTab),
     [namingCmd, allCommands, editor.text, paletteTab])
   const matchingCommands = palette.entries
@@ -452,10 +466,12 @@ export function App({ store, controller, terminal, animations }: {
         [['Enter', 'pick'], ['Esc', 'close']], width)
 
   const maxComposerLines = Math.max(1, Math.min(6, Math.floor(height / 4)))
-  const placeholderText = state.status === 'running' ? 'Enter steers this turn · Tab queues for the next one' : 'Ask anything'
+  const placeholderText = shellMode ? 'Run a command in your shell · its output goes with your next message'
+    : state.status === 'running' ? 'Enter steers this turn · Tab queues for the next one' : 'Ask anything'
   const compRows = searchField === undefined
-    ? composerRows(editor, width, maxComposerLines, placeholderText, false, composerScroll, state.attachments) : [rule(width), searchField]
-  const bottomRule = [rule(width)]
+    ? composerRows(editor, width, maxComposerLines, placeholderText, false, composerScroll, state.attachments, shellMode)
+    : [rule(width), searchField]
+  const bottomRule = [rule(width, '', shellMode && searchField === undefined ? 'shell' : 'muted')]
   // Approvals, questions and short pickers take the composer's place; the other pickers and in-page panels also cover the conversation.
   const composerShown = state.pending.length === 0 && state.picker === undefined
     && (state.panel === undefined || state.panel === 'transcript')
@@ -888,6 +904,18 @@ export function App({ store, controller, terminal, animations }: {
   const submitDraft = (gesture: SubmitGesture): void => {
     setSelection(undefined)
     const expanded = expandPastes(editor.text, pastedBlocks)
+    if (shellMode) {
+      const command = expanded.trim()
+      if (command === '' || controller.runShell === undefined) return
+      setHistory(h => [...h.slice(-99), `!${command}`])
+      setHistoryIndex(undefined)
+      updateDraft(emptyEditor())
+      setPastedBlocks([])
+      setShellMode(false)
+      clearTransient()
+      void controller.runShell(command).catch(controller.report)
+      return
+    }
     if (submitting.current !== undefined) {
       if (gesture !== 'queue' && expanded.trim() === '' && state.attachments.length === 0) submitting.current.interrupt = true
       return
@@ -1149,7 +1177,7 @@ export function App({ store, controller, terminal, animations }: {
       if (key.escape) { setSearchMode('none'); return }
       if (key.return) {
         if (searchMode === 'history' && historyHits[0] !== undefined) {
-          updateDraft(editorAtEnd(historyHits[0]))
+          recall(historyHits[0], updateDraft)
           setSearchMode('none')
         } else if (searchMode === 'transcript') {
           const hit = transcriptHits[searchHitIndex]
@@ -1277,6 +1305,8 @@ export function App({ store, controller, terminal, animations }: {
         store.update((s) => { s.panel = undefined })
         return
       }
+      if (shellMode && editor.text === '') { setShellMode(false); return }
+      if (controller.stopShell?.() === true) return
       if (state.status === 'running' || state.busy !== undefined) {
         controller.cancel()
       }
@@ -1377,7 +1407,7 @@ export function App({ store, controller, terminal, animations }: {
       if (history.length > 0) {
         const nextIdx = historyIndex === undefined ? history.length - 1 : Math.max(0, historyIndex - 1)
         setHistoryIndex(nextIdx)
-        setEditor(editorAtEnd(history[nextIdx] ?? ''))
+        recall(history[nextIdx] ?? '')
       }
       return
     }
@@ -1388,14 +1418,17 @@ export function App({ store, controller, terminal, animations }: {
         const nextIdx = historyIndex + 1
         if (nextIdx >= history.length) {
           setHistoryIndex(undefined)
+          setShellMode(false)
           setEditor(emptyEditor())
         } else {
           setHistoryIndex(nextIdx)
-          setEditor(editorAtEnd(history[nextIdx] ?? ''))
+          recall(history[nextIdx] ?? '')
         }
       }
       return
     }
+
+    if (key.backspace && shellMode && editor.text === '') { setShellMode(false); return }
 
     // Whole-placeholder deletion on Backspace/Delete
     if (key.backspace || key.delete) {
@@ -1407,6 +1440,11 @@ export function App({ store, controller, terminal, animations }: {
         })
         return
       }
+    }
+
+    if (input === '!' && editor.text === '' && !shellMode && composerShown && controller.runShell !== undefined && !key.ctrl && !key.meta) {
+      setShellMode(true)
+      return
     }
 
     // `?` on an empty prompt shows the Keys box; pressed again while it shows, it is typed.

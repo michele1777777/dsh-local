@@ -48,7 +48,8 @@ import { formatItem, runPlain } from './plain.ts'
 import { formatCandidates, listCandidates, mostRecent, resolveCandidate, type Candidate } from './sessions.ts'
 import { backgroundWaits, InterruptRecovery, submitMode, wakeParked } from './queue.ts'
 import { createStore, projectionsAfter, queueOf, type Picker, type Store } from './store.ts'
-import { addNotice, applyChunk, applyEvent, emptyTranscript, endStream, splitSettled, type Presenters } from './transcript.ts'
+import { addNotice, addShell, applyChunk, applyEvent, emptyTranscript, endStream, splitSettled, type Presenters, type ShellItem } from './transcript.ts'
+import { shellPromptText, startShell, type ShellRun } from './shell.ts'
 import { themeName } from './theme.ts'
 import { safeText } from './terminal.ts'
 import { ANIMATION_ASSETS, SceneAnimations, type SceneAssetError } from './animation.ts'
@@ -73,10 +74,13 @@ export interface Config {
   effort?: string
   /** Agent preset name for a new session. */
   preset?: string
+  /** Most characters of a `!` command's stdout, and of its stderr, staged for the model; longer output keeps its end. */
+  shellOutputMaxChars: number
 }
 export const Config: z<Config> = z.object({
   task: z.string(), resumeId: z.string(), pick: z.boolean(), continueLast: z.boolean(),
   all: z.boolean(), model: z.string(), effort: z.string(), preset: z.string(),
+  shellOutputMaxChars: z.natural().min(1).default(30_000),
 })
 /** Process output and exit hooks used by the line-oriented fallback and shutdown. */
 export interface TuiIo { write: (text: string) => void; exit: (code: number) => void }
@@ -119,6 +123,7 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
   let current: Agent | undefined
   let ink: Instance | undefined
   let commandAbort: AbortController | undefined
+  let shellRun: ShellRun | undefined
   let controlAbort: AbortController | undefined
   let controlTask: Promise<void> | undefined
   let shutdownTask: Promise<void> | undefined
@@ -349,7 +354,8 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
     browser.clear()
     lastListed = await listCandidates(ctx, launchCwd, all, commandAbort?.signal ?? lifetime.signal)
     if (!tty) { notice(lastListed.length === 0 ? 'No saved sessions.' : formatCandidates(lastListed).join('\n')); return }
-    openPicker({ kind: 'sessions', title: all ? 'Resume · all directories' : 'Resume · this directory', all,
+    // Without a session behind it (`dsh resume`), the picker has no chat to return to.
+    openPicker({ kind: 'sessions', title: all ? 'Resume · all directories' : 'Resume · this directory', all, quitOnClose: current === undefined,
       rows: lastListed.map(row => ({ id: String(row.id), label: row.label, current: row.id === current?.id,
         detail: `${new Date(row.updatedAt).toLocaleString()} · ${row.cwd}${row.running ? ' · running' : ''}`,
         command: `/resume ${row.id}` })) })
@@ -654,6 +660,40 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
         })
       }
     },
+    async runShell(command) {
+      if (shellRun !== undefined) throw new Error('A shell command is already running. Esc stops it.')
+      lifetime.signal.throwIfAborted()
+      let id = ''
+      store.update((state) => { id = addShell(state.transcript, command).id })
+      const update = (change: (item: ShellItem) => void, coalesce = false): void => {
+        store.update((state) => {
+          const item = state.transcript.items.find(entry => entry.kind === 'shell' && entry.id === id)
+          if (item?.kind === 'shell') change(item)
+        }, coalesce)
+      }
+      const run = startShell(command, store.getState().cwd, (chunk) => { update((item) => { item.output += chunk }, true) })
+      shellRun = run
+      const stop = (): void => { run.stop(); run.stop() }
+      lifetime.signal.addEventListener('abort', stop, { once: true })
+      try {
+        const outcome = await run.done
+        update((item) => { item.outcome = { exitCode: outcome.exitCode, signal: outcome.signal }; item.settled = true })
+        if (lifetime.signal.aborted) return
+        store.update((state) => {
+          state.attachments.push({ name: `! ${command}`, part: { type: 'text', text: shellPromptText(command, outcome, config.shellOutputMaxChars) } })
+          state.hint = 'Shell output staged for your next message · Enter on an empty prompt sends it alone · × drops it.'
+        })
+      } finally {
+        lifetime.signal.removeEventListener('abort', stop)
+        shellRun = undefined
+      }
+    },
+    stopShell() {
+      if (shellRun === undefined) return false
+      const signal = shellRun.stop()
+      notice(signal === 'SIGINT' ? 'Sent Ctrl+C to the shell command · Esc again kills it.' : 'Killed the shell command.')
+      return true
+    },
     sendQueue,
     cancel() {
       commandAbort?.abort()
@@ -696,6 +736,7 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
     answerQuestion(id, answer) { const pending = store.getState().pending.find(entry => entry.id === id); if (pending?.kind === 'question') pending.resolve(answer) },
     hint(text) { store.update((state) => { state.hint = text }) },
     closePicker() {
+      if (store.getState().picker?.quitOnClose === true) { controller.exit(); return }
       const prompt = pendingOpeningPrompt
       pendingOpeningPrompt = undefined
       store.update((state) => { state.picker = undefined; if (prompt !== undefined) state.recoveredInput = prompt })

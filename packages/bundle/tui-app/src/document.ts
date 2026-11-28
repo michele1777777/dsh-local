@@ -1,8 +1,9 @@
 /** Complete, scrollable conversation document. All folding is view-local. */
 import type { LayaPhase } from '@deepseek-ai/dsh-compaction-laya-pruner'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import type { AssistantItem, Item, LayaItem, NoticeItem, ToolItem } from './transcript.ts'
+import type { AssistantItem, Item, LayaItem, NoticeItem, ShellItem, ToolItem } from './transcript.ts'
 import { textOf } from './transcript.ts'
+import { shellState, splitShellText } from './shell.ts'
 import { reviewDiff } from './diff.ts'
 import { diffRows } from './diff-layout.ts'
 import { codeBlocks } from './code-blocks.ts'
@@ -295,6 +296,30 @@ function noticeRows(item: NoticeItem, width: number): Row[] {
     .map(line => ({ ...line, spans: [span('┃ ', 'error'), ...line.spans] }))
 }
 
+/** Output lines a folded `!` command shows, from its end. */
+const SHELL_PREVIEW_LINES = 6
+
+/**
+ * A `!` command: the command line in the shell tone with its state, then its output on a rail; folded, only the last lines.
+ * @param item - the command.
+ * @param width - content width.
+ * @param expanded - shows the whole output.
+ * @returns the rows.
+ */
+function shellRows(item: ShellItem, width: number, expanded: boolean): Row[] {
+  const state = shellState(item.outcome)
+  const failed = item.outcome !== undefined && (item.outcome.exitCode !== 0 || item.outcome.signal !== null)
+  const title = row(span('! ', 'shell', true), span(item.command, 'text', true), span(` · ${state}`, failed ? 'error' : 'muted'))
+  const output = item.output === '' ? [] : item.output.replace(/\n$/u, '').split('\n')
+  const hidden = expanded ? 0 : Math.max(0, output.length - SHELL_PREVIEW_LINES)
+  const body = [
+    ...hidden > 0 ? [row(span(`… ${hidden} earlier line${hidden === 1 ? '' : 's'}`, 'muted'))] : [],
+    ...output.slice(hidden).map(line => row(span(line, 'text'))),
+    ...item.settled || output.length > 0 ? [] : [row(span('Running… Esc stops it', 'muted'))],
+  ]
+  return disclosure(title, body, width, 'shell', { kind: 'inspect-item', itemId: item.id }, '┊ ')
+}
+
 /** Transcript items are indented by this margin; the `›` and `●` message markers sit inside it. */
 const MARGIN = '  '
 /** Below this width items drop the margin and the markers, so no row outgrows the pane. */
@@ -483,7 +508,12 @@ export function itemRows(unsafe: Item, options: DocumentOptions): Row[] {
   if (item.kind === 'user') {
     // A prompt stands on a band across the whole width, behind an accent bar in the margin, so the reader's own turns
     // are easy to find while scrolling.
-    const lines = wrapProse(row(span(item.text, 'text', true)), content)
+    // Output of `!` commands went with the message; the band names each command instead of repeating its output.
+    const sent = splitShellText(item.text)
+    const lines = [
+      ...sent.text.trim() === '' && sent.commands.length > 0 ? [] : wrapProse(row(span(sent.text, 'text', true)), content),
+      ...sent.commands.flatMap(command => wrapRow(row(span('! ', 'shell', true), span(command, 'text'), span(' · output sent', 'muted')), content)),
+    ]
     rows.push(...lines.map(line => onBackground(margin === '' ? line : { ...line, spans: [span('▌ ', 'accent'), ...line.spans] }, width, 'band')))
   } else if (item.kind === 'assistant') {
     if (foldedThought(item, options)) rows.push(...indent([thoughtLine(item, content)]))
@@ -565,6 +595,8 @@ export function itemRows(unsafe: Item, options: DocumentOptions): Row[] {
       if (item.result?.text !== undefined) body.push(row(''), ...wrapRow(row(span(item.result.text, failure ? 'error' : 'text')), inner))
     }
     rows.push(...indent(disclosure(title, body, content, 'muted', { kind: 'inspect-item', itemId: item.id })))
+  } else if (item.kind === 'shell') {
+    rows.push(...indent(shellRows(item, content, expanded)))
   } else if (item.kind === 'laya') {
     rows.push(...indent(layaRows(item, content, expanded)))
   } else {
@@ -582,7 +614,7 @@ export function itemRows(unsafe: Item, options: DocumentOptions): Row[] {
     }
     // Row 0 is the blank row above every item; row 1 is its heading. Every row of a collapsed tool call opens it.
     const heading = index === 1
-    const opens = heading ? item.kind === 'tool' || item.kind === 'laya' || item.kind === 'command' : index > 1 && collapsedTool
+    const opens = heading ? item.kind === 'tool' || item.kind === 'laya' || item.kind === 'command' || item.kind === 'shell' : index > 1 && collapsedTool
     if (opens) spans = spans.map(part => ({ ...part, action: { kind: 'inspect-item' as const, itemId: item.id } }))
     return { ...value, spans, itemId: item.id, heading }
   })

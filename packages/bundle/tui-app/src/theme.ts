@@ -26,6 +26,7 @@ export type Tone =
   | 'toolRead'
   | 'toolSearch'
   | 'toolWeb'
+  | 'shell'
   | 'band'
   | 'plate'
   | 'select'
@@ -67,6 +68,7 @@ const dark: Palette = {
   toolRead: '#00d7ff',
   toolSearch: '#ff87d7',
   toolWeb: '#af87ff',
+  shell: '#fd5db1',
   band: '#1b1c2b',
   plate: '#222225',
   select: '#262a44',
@@ -99,6 +101,7 @@ const light: Palette = {
   toolRead: '#0c8194',
   toolSearch: '#c2255c',
   toolWeb: '#5f3dc4',
+  shell: '#d70087',
   band: '#eef0f6',
   plate: '#ececec',
   select: '#dfe5f7',

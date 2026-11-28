@@ -153,14 +153,15 @@ export function onBackground(value: Row, width: number, tone: BackgroundTone): R
   return fit({ ...value, spans }, Math.max(0, width))
 }
 /**
- * A muted horizontal rule.
+ * A horizontal rule, muted unless a tone is given.
  * @param width - the rule width in cells.
  * @param label - optional text set into the rule's start.
+ * @param tone - colour of the rule and its label.
  * @returns the rule row.
  */
-export function rule(width: number, label = ''): Row {
+export function rule(width: number, label = '', tone: Tone = 'muted'): Row {
   const prefix = label === '' ? '' : `── ${label} `
-  return fitRow(row(span(prefix + '─'.repeat(Math.max(0, width - widthOf(prefix))), 'muted')), width)
+  return fitRow(row(span(prefix + '─'.repeat(Math.max(0, width - widthOf(prefix))), tone)), width)
 }
 /** Narrowest box that keeps both side borders and one cell of content. */
 export const BOX_MIN_WIDTH = 6

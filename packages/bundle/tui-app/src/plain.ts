@@ -20,6 +20,7 @@ export function formatItem(item: Item, _showReasoning: boolean, full = false): s
     case 'tool': return formatTool(item, full)
     case 'command': return `\n/${item.name}${item.args ? ` ${item.args.trimStart()}` : ''}${item.result?.text === undefined ? '' : `\n  ${item.result.text}`}`
     case 'notice': return `  ${item.text}`
+    case 'shell': return `\n! ${item.command}${item.output === '' ? '' : `\n${item.output.trimEnd()}`}`
     case 'laya': return item.outcome === 'pruned'
       ? `  ▞▚ laya_context_pruner · ${item.tokensBefore} → ${item.tokensAfter} tokens · ${item.kept} kept · ${item.truncated} truncated · ${item.dropped} dropped`
       : `  ▞▚ laya_context_pruner · skipped · regular compaction decides${item.error === undefined ? '' : ` · ${item.error}`}`
@@ -32,7 +33,7 @@ export function formatItem(item: Item, _showReasoning: boolean, full = false): s
  * @param controller - submits prompts and commands; `exit` runs when the loop ends, with code 1 on failure.
  * @param write - output sink.
  * @param opening - optional first prompt.
- * @param input - line source; lines starting with `/` run as commands.
+ * @param input - line source; lines starting with `/` run as commands, lines starting with `!` as shell commands.
  */
 export async function runPlain(store: Store, controller: Controller, write: (text: string) => void,
   opening?: string, input: Readable = process.stdin): Promise<void> {
@@ -62,6 +63,7 @@ export async function runPlain(store: Store, controller: Controller, write: (tex
       const raw = line.value
       if (raw.trim() === '') continue
       if (raw.startsWith('/')) await controller.runCommand(raw)
+      else if (raw.startsWith('!') && raw.slice(1).trim() !== '' && controller.runShell !== undefined) await controller.runShell(raw.slice(1).trim())
       else await controller.submit(raw)
     }
   } catch (error) {

@@ -62,7 +62,14 @@ export type Panel = 'transcript' | 'context' | 'permissions' | 'tasks' | 'jobs' 
 /** Choosing a row runs `command`, else places `draft` in the composer, else only closes the picker. */
 export interface PickerRow { id: string; label: string; detail: string; command?: string; draft?: string; current?: boolean }
 /** An open selection list and the rows it offers; `all` widens session lists beyond the current directory. */
-export interface Picker { kind: 'sessions' | 'models' | 'efforts' | 'themes' | 'skills' | 'permissions'; title: string; rows: readonly PickerRow[]; all?: boolean }
+export interface Picker {
+  kind: 'sessions' | 'models' | 'efforts' | 'themes' | 'skills' | 'permissions'
+  title: string
+  rows: readonly PickerRow[]
+  all?: boolean
+  /** Closing without a choice leaves dsh: the startup session picker of `dsh resume`, before any session is open. */
+  quitOnClose?: boolean
+}
 /** A failed local action as the composer shows it: what went wrong and, for a malformed command, its correct form. */
 export interface ComposerError { message: string; usage?: string }
 /** An attachment staged in the composer, sent with the next prompt. */

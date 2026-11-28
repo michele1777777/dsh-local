@@ -15,6 +15,7 @@ import { codeBlocks } from './code-blocks.ts'
 import { COPY_LABEL, markdownRows } from './markdown-layout.ts'
 import { BOX_MIN_WIDTH, boxBottom, boxLine, boxTop, fitRow, indentRows, onBackground, padText, row, rule, span, STATUS_DOT, textOfRow, twoSides, widthOf, wrapProse, wrapRow, type Row, type Span } from './rich-text.ts'
 import { contentSummary, jsonText, safeText, tokens } from './terminal.ts'
+import { splitShellText } from './shell.ts'
 
 /** Auto copy shared by the terminal's permission picker, status line, and inspector. */
 export const AUTO_PERMISSION = {
@@ -335,8 +336,8 @@ function draftLine(line: VisualLine, cursor: number | undefined, range: { start:
  * The rule above the draft. Staged files sit on it as chips, each with a `×` that removes it; chips that do not fit are
  * counted, and the first one is shortened rather than left out. The draft position label follows the chips.
  */
-function composerRule(width: number, label: string, files: readonly { readonly name: string }[]): Row {
-  if (files.length === 0) return rule(width, label)
+function composerRule(width: number, label: string, files: readonly { readonly name: string }[], tone: Tone = 'muted'): Row {
+  if (files.length === 0) return rule(width, label, tone)
   const cells = (parts: readonly Span[]): number => widthOf(textOfRow(row(...parts)))
   const tail = label === '' ? '' : `── ${label} `
   const parts: Span[] = []
@@ -346,14 +347,17 @@ function composerRule(width: number, label: string, files: readonly { readonly n
     const room = width - cells(parts) - widthOf(tail) - (rest > 0 ? widthOf(`── +${rest} more `) : 0) - 2
     const name = `⊕ ${safeText(file.name)}`
     if (widthOf(name) + 6 > room && (index > 0 || room < 12)) break
-    parts.push(span('── ', 'muted'), ...fitRow(row(span(name, 'text')), room - 6).spans,
+    parts.push(span('── ', tone), ...fitRow(row(span(name, 'text')), room - 6).spans,
       { ...span(' × ', 'comment'), action: { kind: 'detach', index, name: file.name } })
     shown += 1
   }
-  if (shown < files.length) parts.push(span(`── +${files.length - shown} more `, 'muted'))
-  if (tail !== '') parts.push(span(tail, 'muted'))
-  return fitRow(row(...parts, span('─'.repeat(Math.max(0, width - cells(parts))), 'muted')), width)
+  if (shown < files.length) parts.push(span(`── +${files.length - shown} more `, tone))
+  if (tail !== '') parts.push(span(tail, tone))
+  return fitRow(row(...parts, span('─'.repeat(Math.max(0, width - cells(parts))), tone)), width)
 }
+
+/** Label on the composer's rules while the draft is a `!` shell command. */
+export const SHELL_LABEL = 'shell command'
 
 /**
  * Visible composer lines keep UTF-16 cursor offsets; only display is escaped.
@@ -364,26 +368,30 @@ function composerRule(width: number, label: string, files: readonly { readonly n
  * @param disabled - paints no cursor or selection.
  * @param offset - the first visible line; omitted, the window follows the cursor.
  * @param files - files staged for the next prompt, shown as removable chips on the rule.
+ * @param shell - the draft is a shell command: the rule turns the shell tone and carries {@link SHELL_LABEL}, and the
+ * first line starts with `!` instead of `›`.
  * @returns a rule row followed by the visible draft rows.
  */
 export function composerRows(editor: EditorState, width: number, maxLines: number, placeholder: string,
-  disabled = false, offset?: number, files: readonly { readonly name: string }[] = []): Row[] {
+  disabled = false, offset?: number, files: readonly { readonly name: string }[] = [], shell = false): Row[] {
   const available = Math.max(1, width - 3)
   const lines = wrapEditor(editor.text, available), active = activeLine(lines, editor.cursor)
   const size = Math.max(1, maxLines)
   const first = composerTop(lines, editor, size, offset)
   const visible = { items: lines.slice(first, first + size), offset: first }
   const range = selectionOf(editor)
-  const output = [composerRule(width, lines.length > 1 ? `prompt · ${active + 1}/${lines.length}` : '', files)]
+  const position = lines.length > 1 ? `${shell ? SHELL_LABEL : 'prompt'} · ${active + 1}/${lines.length}` : shell ? SHELL_LABEL : ''
+  const output = [composerRule(width, position, files, shell ? 'shell' : 'muted')]
+  const marker = span(shell ? '! ' : '› ', shell ? 'shell' : 'muted', shell)
   if (editor.text === '') {
-    output.push(fitRow(row(span('› ', 'muted'), ...(disabled ? [] : [{ text: ' ', inverse: true }]), span(placeholder, 'muted')), width))
+    output.push(fitRow(row(marker, ...(disabled ? [] : [{ text: ' ', inverse: true }]), span(placeholder, 'muted')), width))
     return output
   }
   for (let index = 0; index < visible.items.length; index++) {
     const line = visible.items[index]
     if (line === undefined) continue
     const here = active === visible.offset + index
-    const prefix = span(visible.offset + index === 0 ? '› ' : '  ', 'muted')
+    const prefix = visible.offset + index === 0 ? marker : span('  ', 'muted')
     const parts = disabled ? [span(safeText(line.text))] : draftLine(line, here ? editor.cursor : undefined, range)
     const rendered = wrapRow(row(prefix, ...parts), width)
     output.push(rendered[0] ?? row(''))
@@ -453,6 +461,16 @@ export function paletteRows(view: PaletteView, index: number, tab: PaletteTab, w
   return [tabs, ...list, footer]
 }
 
+/**
+ * A queued message as one label: its text, with the output of staged `!` commands replaced by `! <command>`.
+ * @param content - the message's content blocks.
+ * @returns the label text.
+ */
+function queuedLabel(content: readonly unknown[]): string {
+  const sent = splitShellText(contentSummary(content))
+  return [sent.text.trim(), ...sent.commands.map(command => `! ${command}`)].filter(part => part !== '').join(' · ')
+}
+
 /** Most queued messages listed above the composer before a summary row. */
 const NOTE_ITEMS = 3
 
@@ -475,7 +493,7 @@ export function composerNotes(state: ChatState, width: number): Row[] {
   }
   const queue = state.queue.filter(item => item.placement !== 'context')
   queue.slice(0, NOTE_ITEMS).forEach((item, index) => {
-    const summary = safeText(contentSummary(item.message.content)).replace(/\s+/gu, ' ')
+    const summary = safeText(queuedLabel(item.message.content)).replace(/\s+/gu, ' ')
     output.push(removable([span(`  ${index + 1} `, 'comment'), span(padText(item.placement === 'steering' ? 'this turn' : 'next turn', QUEUE_TAG_CELLS), 'muted'), span(summary, 'text')],
       { kind: 'queue-remove', index }))
   })
@@ -491,7 +509,7 @@ export function composerNotes(state: ChatState, width: number): Row[] {
 
 /** Keyboard shortcuts in the keys box, as the composer and conversation handle them. */
 const KEYS: readonly (readonly [string, string])[] = [
-  ['Enter', 'send'], ['Alt+Enter', 'new line'], ['/', 'commands'], ['Esc', 'stop turn'], ['Tab', 'queue while running'],
+  ['Enter', 'send'], ['Alt+Enter', 'new line'], ['/', 'commands'], ['!', 'shell command'], ['Esc', 'stop turn'], ['Tab', 'queue while running'],
   ['Ctrl+G', 'editor'], ['PgUp/PgDn', 'scroll'], ['End', 'bottom'], ['Ctrl+F', 'find'], ['Ctrl+R', 'history'], ['Ctrl+C', 'twice to exit'],
 ]
 
@@ -553,7 +571,7 @@ export function pickerLayout(picker: Picker, rows: readonly PickerRow[], search:
   const chosen = rows[index]
   const button = chosen === undefined ? [] : [{ ...span(picker.kind === 'sessions' ? '[ Resume ] ' : picker.kind === 'skills' ? '[ Use ] ' : '[ Choose ] ', 'accent', true),
     action: { kind: 'picker-confirm' as const, id: chosen.id } }]
-  const controls = wrapProse(row(...button, span(`${rows.length === 0 ? 0 : index + 1}/${rows.length} · ↑↓ · ${picker.kind === 'skills' ? 'Enter use' : 'Enter choose'} · Esc close`, 'footer')), width)
+  const controls = wrapProse(row(...button, span(`${rows.length === 0 ? 0 : index + 1}/${rows.length} · ↑↓ · ${picker.kind === 'skills' ? 'Enter use' : 'Enter choose'} · Esc ${picker.quitOnClose === true ? 'quit' : 'close'}`, 'footer')), width)
   if (picker.kind === 'sessions') controls.push(...wrapProse(row(span(`Tab · ${picker.all ? 'all directories' : 'current directory'} — toggle scope`, 'footer')), width))
   const detailed = width >= 55 && height >= 10
   const blocks = rows.map((entry, at) => {
@@ -1073,6 +1091,7 @@ export function inspectorRows(state: ChatState, panel: ChatState['panel'], comma
     output.push(...keyTable(width), heading('Details'), ...markdownRows([
       'Enter: send · Alt/Shift+Enter or Ctrl+J: newline (terminal support varies) · ? on an empty prompt: the main keys above the composer, until Esc or the next key.',
       '/ opens the command palette: ↑↓ choose, Tab completes, Enter runs; ←→ at the end of the query switch between All, Agent, Skills and Terminal.',
+      '! on an empty prompt starts a shell command: the rules turn pink and Enter runs it in your own shell, in the session folder, outside the agent sandbox. Its output is staged as a chip for your next message, so the model reads it then; Enter on an empty prompt sends it alone, and × on the chip drops it. Esc stops a running command (again: kill); Backspace or Esc on the empty draft leaves shell mode.',
       'While a turn runs, Enter steers it: the agent reads the message at its next step. Tab holds it for the next turn instead.',
       'Enter on an empty prompt sends pending messages now: a running command moves to the background and the agent is told when it finishes; any other work is interrupted. Ctrl+Enter sends a draft immediately when the terminal distinguishes it.',
       'Interrupting a turn starts your queued messages next; interrupting them as well keeps the rest queued.',
@@ -1184,7 +1203,7 @@ export function inspectorRows(state: ChatState, panel: ChatState['panel'], comma
       output.push(heading('Queued messages'))
       state.queue.forEach((item, index) => output.push(...wrapRow(row(span(`  ${index + 1} `, 'comment'),
         span(padText(item.placement === 'steering' ? 'this turn' : item.placement === 'context' ? 'context' : 'next turn', QUEUE_TAG_CELLS), 'muted'),
-        span(safeText(contentSummary(item.message.content)).replace(/\s+/gu, ' '), 'text')), width)))
+        span(safeText(queuedLabel(item.message.content)).replace(/\s+/gu, ' '), 'text')), width)))
     }
     output.push(row(''), ...markdownRows('Use the existing /goal and /plan commands to act; × beside a queued message in the composer removes it. The checklist is the same current todos projection shown by Web; historical lists remain in the transcript.', width))
   } else {

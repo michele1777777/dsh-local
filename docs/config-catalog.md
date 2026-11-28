@@ -5077,7 +5077,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tui-app`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `sessionController` · `sessionQuery` · `sessionProjections` · `sessions`
-- `source`: [`packages/bundle/tui-app/src/index.ts:59`](../packages/bundle/tui-app/src/index.ts)
+- `source`: [`packages/bundle/tui-app/src/index.ts:60`](../packages/bundle/tui-app/src/index.ts)
 
 ```ts config-catalog
 /** Startup request for the terminal chat, normally supplied by `tui-startup`. */
@@ -5098,6 +5098,8 @@ export interface Config {
   effort?: string
   /** Agent preset name for a new session. */
   preset?: string
+  /** Most characters of a `!` command's stdout, and of its stderr, staged for the model; longer output keeps its end. */
+  shellOutputMaxChars: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tui-app -->
