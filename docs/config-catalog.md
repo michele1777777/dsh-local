@@ -3667,7 +3667,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-skill-filesystem`
 
 - `inject`: `skills`
-- `source`: [`packages/skill/skill-filesystem/src/index.ts:49`](../packages/skill/skill-filesystem/src/index.ts)
+- `source`: [`packages/skill/skill-filesystem/src/index.ts:52`](../packages/skill/skill-filesystem/src/index.ts)
 
 ```ts config-catalog
 /** Local filesystem skill provider configuration. */
@@ -3696,6 +3696,12 @@ export interface Config {
   watchFollowSymlinks?: boolean
   /** Bundled skill root; defaults to `$DSH_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
   bundledSkillDir?: string
+  /**
+   * Maximum directory levels between a root and a skill bundle directory.
+   * `1` scans only `<root>/<name>/SKILL.md`; larger values also descend into
+   * group directories that have no `SKILL.md`, such as a cloned skill collection.
+   */
+  maxSkillDepth?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-filesystem -->
@@ -3737,7 +3743,7 @@ export type PythonEnvironment = 'workspace-dependencies' | 'user'
 ## `@deepseek-ai/dsh-smart-approval`
 
 - `inject`: `approval` · `permissionPresets` · `llm` · `sessions` · `tools`
-- `source`: [`packages/interaction/smart-approval/src/index.ts:23`](../packages/interaction/smart-approval/src/index.ts)
+- `source`: [`packages/interaction/smart-approval/src/index.ts:22`](../packages/interaction/smart-approval/src/index.ts)
 
 ```ts config-catalog
 /** Host-configured review limits; none change the main agent's model configuration. */

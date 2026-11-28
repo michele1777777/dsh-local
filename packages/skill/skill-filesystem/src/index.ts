@@ -3,8 +3,9 @@
  *
  * This package is one implementation of the `ctx.skills` provider registry. It
  * discovers directory-bundle and flat Markdown skills from project, custom, and
- * user roots, parses YAML frontmatter, and loads bodies through `ctx.fs` when a
- * filesystem service is present.
+ * user roots, including bundles nested in group directories up to
+ * `Config.maxSkillDepth`, parses YAML frontmatter, and loads bodies through
+ * `ctx.fs` when a filesystem service is present.
  *
  * @module @deepseek-ai/dsh-skill-filesystem
  */
@@ -41,6 +42,8 @@ const USER_AGENTS_RANK = 500
 const DEFAULT_WATCH_STABILITY_THRESHOLD_MS = 200
 const DEFAULT_WATCH_POLL_INTERVAL_MS = 100
 const DEFAULT_WATCH_MAX_PROJECTS = 128
+const DEFAULT_MAX_SKILL_DEPTH = 4
+const SKILL_FILE = 'SKILL.md'
 
 export const name = 'skill-filesystem'
 export const inject = ['skills']
@@ -71,6 +74,12 @@ export interface Config {
   watchFollowSymlinks?: boolean
   /** Bundled skill root; defaults to `$DSH_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
   bundledSkillDir?: string
+  /**
+   * Maximum directory levels between a root and a skill bundle directory.
+   * `1` scans only `<root>/<name>/SKILL.md`; larger values also descend into
+   * group directories that have no `SKILL.md`, such as a cloned skill collection.
+   */
+  maxSkillDepth?: number
 }
 
 export const Config: Schema<Config> = z.object({
@@ -86,12 +95,15 @@ export const Config: Schema<Config> = z.object({
   watchMaxProjects: z.number().default(DEFAULT_WATCH_MAX_PROJECTS),
   watchFollowSymlinks: z.boolean().default(true),
   bundledSkillDir: z.string(),
+  maxSkillDepth: z.number().default(DEFAULT_MAX_SKILL_DEPTH),
 })
 
 interface SkillRoot {
   path: string
   source: SkillSource
   rank: number
+  /** Maximum directory levels between this root and a skill bundle directory. */
+  depth: number
   skipSystem?: boolean
   projectRoot?: string
   trustedHost?: boolean
@@ -155,6 +167,7 @@ export class FileSystemSkillProvider implements SkillProvider {
   private readonly customSkillDirs: string[]
   private readonly watchManager: SkillWatchManager
   private readonly bundledSkillDir: string | undefined
+  private readonly maxSkillDepth: number
   private disposal: Promise<void> | undefined
 
   constructor(
@@ -167,6 +180,8 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.dshHome = resolveDshHome(config.dshHome)
     this.agentsHome = resolveAgentsHome(config.agentsHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
+    this.maxSkillDepth = config.maxSkillDepth ?? DEFAULT_MAX_SKILL_DEPTH
+    assertPositiveInteger('maxSkillDepth', this.maxSkillDepth)
     this.watchManager = new SkillWatchManager(ctx, control.invalidate, resolveWatchConfig(config))
     control.signal.addEventListener('abort', () => { void this.dispose() }, { once: true })
     // The environment bundled root is a default root: an isolated provider
@@ -250,23 +265,24 @@ export class FileSystemSkillProvider implements SkillProvider {
   }
 
   private async roots(cwd: string | undefined): Promise<SkillRoot[]> {
+    const depth = this.maxSkillDepth
     const roots: SkillRoot[] = []
     if (this.includeDefaultRoots && cwd !== undefined) {
       const projectRoot = await findProjectRoot(resolve(cwd), optionalFileSystem(this.ctx))
       roots.push(
-        { path: join(projectRoot, '.dsh/skills'), source: 'project-dsh', rank: PROJECT_DSH_RANK, projectRoot },
-        { path: join(projectRoot, '.agents/skills'), source: 'project-agents', rank: PROJECT_AGENTS_RANK, projectRoot },
+        { path: join(projectRoot, '.dsh/skills'), source: 'project-dsh', rank: PROJECT_DSH_RANK, depth, projectRoot },
+        { path: join(projectRoot, '.agents/skills'), source: 'project-agents', rank: PROJECT_AGENTS_RANK, depth, projectRoot },
       )
     }
-    roots.push(...this.customSkillDirs.map(path => ({ path, source: 'custom' as const, rank: CUSTOM_RANK })))
+    roots.push(...this.customSkillDirs.map(path => ({ path, source: 'custom' as const, rank: CUSTOM_RANK, depth })))
     if (this.includeDefaultRoots) {
       roots.push(
-        { path: join(this.dshHome, 'skills'), source: 'user-dsh', rank: USER_DSH_RANK, skipSystem: true },
-        { path: join(this.agentsHome, 'skills'), source: 'user-agents', rank: USER_AGENTS_RANK },
+        { path: join(this.dshHome, 'skills'), source: 'user-dsh', rank: USER_DSH_RANK, depth, skipSystem: true },
+        { path: join(this.agentsHome, 'skills'), source: 'user-agents', rank: USER_AGENTS_RANK, depth },
       )
     }
     if (this.bundledSkillDir !== undefined) {
-      roots.push({ path: this.bundledSkillDir, source: 'bundled', rank: BUNDLED_SKILL_RANK, trustedHost: true })
+      roots.push({ path: this.bundledSkillDir, source: 'bundled', rank: BUNDLED_SKILL_RANK, depth, trustedHost: true })
     }
     return roots
   }
@@ -501,7 +517,8 @@ class SkillWatchManager {
       // this provider's effect explicitly closes every handle at teardown.
       persistent: true,
       ignoreInitial: true,
-      depth: 1,
+      depth: state.root.depth,
+      ignored: (path: string) => isIgnoredWatchPath(mode.anchor, resolve(path)),
       followSymlinks: this.config.followSymlinks,
       atomic: true,
       awaitWriteFinish: {
@@ -681,25 +698,74 @@ function isRelevantWatchEvent(
 ): boolean {
   const segments = containedSegments(root.path, path)
   if (segments === undefined) return false
-  if (segments.length === 0) return event === 'addDir' || event === 'unlinkDir'
+  const directoryEvent = event === 'addDir' || event === 'unlinkDir'
+  if (segments.length === 0) return directoryEvent
   if (root.skipSystem === true && segments[0] === '.system') return false
-  if (segments.length === 1) {
-    if (event === 'addDir' || event === 'unlinkDir') return true
-    return segments[0]?.endsWith('.md') === true
-  }
-  return segments.length === 2
-    && segments[1] === 'SKILL.md'
-    && event !== 'addDir'
-    && event !== 'unlinkDir'
+  if (directoryEvent) return segments.length <= root.depth && isScannedDirectoryChain(segments, segments.length)
+  return isSkillFileSegments(root, segments)
 }
 
 function isPotentialSkillPath(root: SkillRoot, path: string): boolean {
   const segments = containedSegments(root.path, path)
-  if (segments === undefined || segments.length === 0 || segments.length > 2) return false
+  if (segments === undefined || segments.length === 0) return false
   if (root.skipSystem === true && segments[0] === '.system') return false
-  return segments.length === 1
-    ? segments[0]?.endsWith('.md') === true
-    : segments[1] === 'SKILL.md'
+  return isSkillFileSegments(root, segments)
+}
+
+/**
+ * Whether root-relative segments name a flat skill or a `SKILL.md` that discovery can reach.
+ * @param root - scanned root whose depth bounds nested bundles.
+ * @param segments - path segments relative to the root; at least one.
+ * @returns true for `<name>.md` at the top level or `<groups…>/<bundle>/SKILL.md` within depth.
+ */
+function isSkillFileSegments(root: SkillRoot, segments: readonly string[]): boolean {
+  if (segments.length === 1) return segments[0]?.endsWith('.md') === true
+  return segments.at(-1) === SKILL_FILE
+    && segments.length - 1 <= root.depth
+    && isScannedDirectoryChain(segments, segments.length - 1)
+}
+
+/**
+ * Whether discovery enters every directory among the first `count` segments.
+ * A top-level directory is always probed for its own `SKILL.md`; deeper
+ * group and bundle directories are entered only when their names are not skipped.
+ * @param segments - path segments relative to a skill root.
+ * @param count - number of leading segments that name directories.
+ * @returns false when a nested directory, or a top-level one that is descended through, is skipped.
+ */
+function isScannedDirectoryChain(segments: readonly string[], count: number): boolean {
+  for (let index = 0; index < count; index++) {
+    const segment = segments[index]
+    /* v8 ignore next -- count never exceeds the segment length. */
+    if (segment === undefined) return false
+    const descended = index < count - 1
+    if ((index > 0 || descended) && isSkippedDirectoryName(segment)) return false
+  }
+  return true
+}
+
+/**
+ * Whether Chokidar should skip a path below a watched root: descendants of
+ * hidden or `node_modules` directories cannot hold discoverable skills, except
+ * a top-level hidden bundle's own `SKILL.md`.
+ * @param anchor - canonical watched root.
+ * @param path - absolute path Chokidar is about to watch.
+ * @returns true when the path cannot affect the catalog.
+ */
+function isIgnoredWatchPath(anchor: string, path: string): boolean {
+  const segments = containedSegments(anchor, path)
+  if (segments === undefined || segments.length < 2) return false
+  if (segments.length === 2 && segments[1] === SKILL_FILE) return false
+  return !isScannedDirectoryChain(segments, segments.length)
+}
+
+/**
+ * Whether discovery never descends into a directory with this name.
+ * @param name - directory entry name.
+ * @returns true for hidden directories and `node_modules`.
+ */
+function isSkippedDirectoryName(name: string): boolean {
+  return name.startsWith('.') || name === 'node_modules'
 }
 
 function containedSegments(root: string, path: string): string[] | undefined {
@@ -737,17 +803,7 @@ function hasErrorCode(error: unknown, code: string): boolean {
 
 async function discoverRoot(root: SkillRoot, ctx: Context, provider: string): Promise<SkillCandidate[]> {
   const skills: SkillCandidate[] = []
-  const entries = await listSkillRootEntries(root, ctx)
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (root.skipSystem && entry.name === '.system') continue
-    const locator = entry.type === 'directory'
-      ? { path: join(entry.path, 'SKILL.md'), directory: entry.path }
-      : entry.type === 'file' && entry.name.endsWith('.md')
-        ? { path: entry.path, directory: root.path }
-        : undefined
-    if (locator === undefined) continue
-    const parsed = await parseSkillFile(locator.path, ctx, undefined, root.trustedHost === true)
-    if (parsed === undefined) continue
+  const add = (parsed: ParsedSkill, locator: LocalLocator): void => {
     skills.push({
       name: parsed.name,
       description: parsed.description,
@@ -762,18 +818,63 @@ async function discoverRoot(root: SkillRoot, ctx: Context, provider: string): Pr
       ...parsed.metadata !== undefined ? { metadata: parsed.metadata } : {},
     })
   }
+  for (const entry of sortEntries(await listSkillEntries(root, root.path, ctx))) {
+    if (root.skipSystem && entry.name === '.system') continue
+    if (entry.type === 'directory') {
+      await discoverDirectory(root, entry, 1, ctx, add)
+      continue
+    }
+    if (entry.type !== 'file' || !entry.name.endsWith('.md')) continue
+    const parsed = await parseSkillFile(entry.path, ctx, undefined, root.trustedHost === true)
+    if (parsed !== undefined) add(parsed, { path: entry.path, directory: root.path })
+  }
   return skills
 }
 
-async function listSkillRootEntries(root: SkillRoot, ctx: Context): Promise<SkillRootEntry[]> {
-  const fs = optionalFileSystem(ctx)
-  if (fs !== undefined && root.trustedHost !== true) return await listSkillRootEntriesFromFileSystem(root, fs)
-  return await listSkillRootEntriesFromNode(root, ctx)
+/**
+ * Discover one directory below a root: a directory with `SKILL.md` is a bundle
+ * and is not descended; one without it is a group whose subdirectories are
+ * scanned while `depth` stays within `root.depth`.
+ * @param root - scanned root that owns the directory.
+ * @param entry - the directory entry; its name decides whether a group is entered.
+ * @param depth - directory levels between the root and `entry`, starting at 1.
+ * @param ctx - context whose optional filesystem service performs reads.
+ * @param add - receives each valid bundle in depth-first, name-sorted order.
+ */
+async function discoverDirectory(
+  root: SkillRoot,
+  entry: SkillRootEntry,
+  depth: number,
+  ctx: Context,
+  add: (parsed: ParsedSkill, locator: LocalLocator) => void,
+): Promise<void> {
+  const locator = { path: join(entry.path, SKILL_FILE), directory: entry.path }
+  const trustedHost = root.trustedHost === true
+  const text = await readSkillText(ctx, locator.path, undefined, trustedHost)
+  if (text !== undefined) {
+    const parsed = parseSkillText(text, locator.path, ctx)
+    if (parsed !== undefined) add(parsed, locator)
+    return
+  }
+  if (depth >= root.depth || isSkippedDirectoryName(entry.name)) return
+  for (const child of sortEntries(await listSkillEntries(root, entry.path, ctx))) {
+    if (child.type === 'directory' && !isSkippedDirectoryName(child.name)) await discoverDirectory(root, child, depth + 1, ctx, add)
+  }
 }
 
-async function listSkillRootEntriesFromFileSystem(root: SkillRoot, fs: FileSystem): Promise<SkillRootEntry[]> {
+function sortEntries(entries: SkillRootEntry[]): SkillRootEntry[] {
+  return entries.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+async function listSkillEntries(root: SkillRoot, directory: string, ctx: Context): Promise<SkillRootEntry[]> {
+  const fs = optionalFileSystem(ctx)
+  if (fs !== undefined && root.trustedHost !== true) return await listSkillEntriesFromFileSystem(directory, fs)
+  return await listSkillEntriesFromNode(directory, ctx)
+}
+
+async function listSkillEntriesFromFileSystem(directory: string, fs: FileSystem): Promise<SkillRootEntry[]> {
   try {
-    return (await fsListDir(fs, root.path)).map(entryFromFs)
+    return (await fsListDir(fs, directory)).map(entryFromFs)
   } catch (error) {
     if (isAbsentSkillPathError(error)) return []
     throw error
@@ -789,10 +890,10 @@ function entryFromFs(entry: FsDirEntry): SkillRootEntry {
   return { name: entry.name, type: entry.type, path: entry.target.displayPath }
 }
 
-async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context): Promise<SkillRootEntry[]> {
+async function listSkillEntriesFromNode(directory: string, ctx: Context): Promise<SkillRootEntry[]> {
   let entries
   try {
-    entries = await readdir(root.path, { withFileTypes: true, encoding: 'utf8' })
+    entries = await readdir(directory, { withFileTypes: true, encoding: 'utf8' })
   } catch (error) {
     /* v8 ignore else -- Native non-absence directory failures are provider-dependent; the ctx.fs path pins incomplete discovery. */
     if (isAbsentSkillPathError(error)) return []
@@ -802,7 +903,7 @@ async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context): Prom
 
   const result: SkillRootEntry[] = []
   for (const entry of entries) {
-    const path = join(root.path, entry.name)
+    const path = join(directory, entry.name)
     const type = await nodeEntryKind(path, entry, ctx)
     result.push({ name: entry.name, type: type ?? 'other', path })
   }
@@ -815,6 +916,10 @@ async function parseSkillFile(path: string, ctx: Context, signal?: AbortSignal, 
   if (raw === undefined) {
     return undefined
   }
+  return parseSkillText(raw, path, ctx)
+}
+
+function parseSkillText(raw: SkillText, path: string, ctx: Context): ParsedSkill | undefined {
   let parsed
   try {
     parsed = parseFrontmatter(raw.content)

@@ -21,14 +21,14 @@
   en: 012a123601c7d8f2
   zh: 0e13f5e0d2e4ea7a
 /deepseek-ai-dsh-skill-filesystem/use-this-package/skill-format:
-  en: 78ac4e731c6a24c1
-  zh: e8c33db4aa0cc527
+  en: d62b079caa3a92b8
+  zh: 4463c84310039589
 /deepseek-ai-dsh-skill-filesystem/use-this-package/roots-and-priority:
   en: 265594f30ba5d848
   zh: 5de6a94864cab8d6
 /deepseek-ai-dsh-skill-filesystem/use-this-package/mount-and-configure:
-  en: 5e7a4ff37f33f8a5
-  zh: 2f6dd45e696cb92b
+  en: 9b4da224546619dc
+  zh: 766014f420f29703
 /deepseek-ai-dsh-skill-filesystem/use-this-package/change-detection:
   en: 77acbd43e89b6043
   zh: 8169bbbc55f3f114
@@ -45,11 +45,11 @@
   en: f9d3b4bdedb897a6
   zh: 962f7638d30741fd
 /deepseek-ai-dsh-skill-filesystem/understand-the-implementation/discovery-flow:
-  en: 7e26750408a63587
-  zh: 9eed631a7bdf00ae
+  en: c890536f6ea0f277
+  zh: a5d3c746123c422d
 /deepseek-ai-dsh-skill-filesystem/understand-the-implementation/watching-and-invalidation:
-  en: e1f03485692f61a0
-  zh: 7c3ce24eacc3a047
+  en: 599b8bc79cfe906f
+  zh: e12a578ab3a3a20d
 /deepseek-ai-dsh-skill-filesystem/further-exploration:
   en: 4d1bb82d69fadd8a
   zh: 91f6f8fb6533c976
@@ -60,8 +60,8 @@
   en: 14ddbda337682082
   zh: 2e4dc3c26b45f62c
 /deepseek-ai-dsh-skill-filesystem/known-limitations-and-deferred-work:
-  en: 0d5a15f8442b1342
-  zh: b07748ab499971f8
+  en: d3ff4f95ed2461a3
+  zh: 8edaaa8b13cbc542
 /deepseek-ai-dsh-skill-filesystem/known-limitations-and-deferred-work/dev-note:
   en: 53584bc8292df1f9
   zh: 921253cd64aa7511

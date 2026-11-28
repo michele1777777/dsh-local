@@ -264,6 +264,51 @@ describe('FileSystemSkillProvider', () => {
     expect((await ctx.skills.get('runtime-name', { cwd: project }))?.description).toBe('Runtime wins')
   })
 
+  it('discovers bundles nested in group directories up to maxSkillDepth', async () => {
+    const home = await tempDir('skill-nested')
+    const root = join(home, '.dsh/skills')
+    const collection = join(root, 'collection')
+    await writeSkill(collection, 'router', 'Routes requests')
+    await writeSkill(join(collection, 'skills/godot'), 'godot-3d', 'Godot 3D scenes', 'Light the scene.')
+    await writeSkill(join(collection, 'skills/workflows'), 'game-docs', 'Game design docs')
+    await writeSkill(join(collection, 'skills/workflows'), 'godot-3d', 'Duplicate later in sort order')
+    await writeSkill(join(collection, 'skills/godot/group'), 'too-deep', 'Past the depth limit')
+    await writeSkill(join(collection, '.git/hooks'), 'git-hidden', 'Inside a hidden directory')
+    await writeSkill(join(collection, 'node_modules/pkg'), 'dependency', 'Inside node_modules')
+    await writeFlatSkill(collection, 'nested-flat', 'Flat files count only at the top level')
+    await mkdir(join(collection, 'skills/broken'), { recursive: true })
+    await writeFile(join(collection, 'skills/broken/SKILL.md'), 'No frontmatter.\n')
+    await writeSkill(join(collection, 'skills/broken'), 'under-invalid', 'An invalid bundle is not a group')
+    await writeSkill(root, 'plain', 'Top-level bundle')
+    await writeSkill(join(root, 'plain/references'), 'resource-skill', 'Inside a bundle')
+    await mkdir(join(root, '.hidden-top'), { recursive: true })
+    await writeFile(join(root, '.hidden-top/SKILL.md'), '---\nname: hidden-top\ndescription: Top-level hidden bundle\n---\n\nBody.\n')
+
+    for (const withFileSystem of [false, true]) {
+      const ctx = new Context()
+      if (withFileSystem) await ctx.plugin(TestFileSystem)
+      await ctx.plugin(SkillRegistry)
+      await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
+
+      const skills = await ctx.skills.list()
+      expect(skills.map(skill => skill.name)).toEqual(['game-docs', 'godot-3d', 'hidden-top', 'plain', 'router'])
+      expect(skills.find(skill => skill.name === 'godot-3d')?.description).toBe('Godot 3D scenes')
+      const loaded = await ctx.skills.get('godot-3d')
+      expect(loaded?.content).toBe('Light the scene.')
+      expect(loaded?.resourceBase).toEqual({ kind: 'directory', path: join(collection, 'skills/godot/godot-3d') })
+    }
+
+    const shallow = await setupLocal(home, { maxSkillDepth: 1 })
+    expect((await shallow.skills.list()).map(skill => skill.name)).toEqual(['hidden-top', 'plain'])
+
+    const deep = await setupLocal(home, { maxSkillDepth: 5 })
+    expect((await deep.skills.list()).map(skill => skill.name)).toContain('too-deep')
+
+    const invalid = new Context()
+    await invalid.plugin(SkillRegistry)
+    await expect(invalid.plugin(SkillFileSystem, { maxSkillDepth: 0 })).rejects.toThrow('maxSkillDepth')
+  })
+
   it('parses flat skills and filters invalid skills from the invocation-neutral listing', async () => {
     const home = await tempDir('skill-flat')
     const root = join(home, '.dsh/skills')
@@ -791,6 +836,17 @@ describe('FileSystemSkillProvider', () => {
       expect(await waitFor(
         async () => (await ctx.skills.list()).map(skill => skill.name),
         names => names.includes('flat-added'),
+      )).toEqual(['flat-added', 'watched-skill'])
+
+      await writeSkill(join(agentsRoot, 'collection/skills'), 'nested-added', 'Nested added')
+      expect(await waitFor(
+        async () => (await ctx.skills.list()).map(skill => skill.name),
+        names => names.includes('nested-added'),
+      )).toEqual(['flat-added', 'nested-added', 'watched-skill'])
+      await rm(join(agentsRoot, 'collection'), { recursive: true })
+      expect(await waitFor(
+        async () => (await ctx.skills.list()).map(skill => skill.name),
+        names => !names.includes('nested-added'),
       )).toEqual(['flat-added', 'watched-skill'])
 
       await rename(join(agentsRoot, 'watched-skill'), join(agentsRoot, 'renamed-skill'))

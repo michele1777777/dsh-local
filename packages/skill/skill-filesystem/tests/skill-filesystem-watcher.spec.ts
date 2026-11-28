@@ -227,9 +227,24 @@ describe('skill-filesystem watcher failures', () => {
       complete: false,
     })
     expect(watcherHarness.watchers).toHaveLength(3)
+    const ignored = watcherHarness.watchers[0]?.options.ignored as (path: string) => boolean
+    const anchor = watcherHarness.watchers[0]?.path ?? ''
+    expect([
+      anchor,
+      join(anchor, '.git'),
+      join(anchor, '.hidden-skill/SKILL.md'),
+      join(anchor, 'collection/skills/godot/SKILL.md'),
+      join(anchor, 'retry-skill/references/notes.md'),
+    ].map(ignored)).toEqual([false, false, false, false, false])
+    expect([
+      join(anchor, '.git/objects'),
+      join(anchor, '.hidden-skill/references'),
+      join(anchor, 'collection/.git'),
+      join(anchor, 'collection/node_modules/pkg'),
+    ].map(ignored)).toEqual([true, true, true, true])
     expect(watcherHarness.watchers[0]?.options).toMatchObject({
       atomic: true,
-      depth: 1,
+      depth: 4,
       followSymlinks: false,
       usePolling: true,
       interval: 10,
@@ -265,8 +280,21 @@ describe('skill-filesystem watcher failures', () => {
     first.emitter.emit('change', join(home, 'outside.md'))
     first.emitter.emit('change', join(first.path, 'watched-skill/references.md'))
     first.emitter.emit('change', join(first.path, '.system/SKILL.md'))
+    first.emitter.emit('change', join(first.path, 'collection/skills/godot/.cache/SKILL.md'))
+    first.emitter.emit('change', join(first.path, 'collection/skills/godot/group/too-deep/SKILL.md'))
+    first.emitter.emit('change', join(first.path, '.git/godot/SKILL.md'))
+    first.emitter.emit('add', join(first.path, 'collection/skills/README.md'))
+    first.emitter.emit('addDir', join(first.path, 'collection/skills/godot/group/too-deep'))
     await settle()
     expect(invalidations).toBe(0)
+
+    first.emitter.emit('add', join(first.path, 'collection/skills/godot-3d/SKILL.md'))
+    await settle()
+    expect(invalidations).toBe(1)
+    first.emitter.emit('unlinkDir', join(first.path, 'collection/skills'))
+    await settle()
+    expect(invalidations).toBe(2)
+    invalidations = 0
 
     first.emitter.emit('change', join(first.path, 'watched-skill/SKILL.md'))
     first.emitter.emit('change', join(first.path, 'watched-skill/SKILL.md'))
