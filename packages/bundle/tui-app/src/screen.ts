@@ -1,4 +1,5 @@
 /** Terminal-native screen primitives. These consume state, never execute it. */
+import type { AskUserQuestionAnswerItem } from '@deepseek-ai/dsh-user-questions'
 import type { UiAction } from './actions.ts'
 import { commandKind, matchScore, PALETTE_TABS, type CommandEntry, type PaletteTab, type PaletteView } from './commands.ts'
 import type { EditorState } from './editor.ts'
@@ -56,13 +57,24 @@ export function scrollToBottomBar(linesAboveBottom: number, width: number): Row[
   return [button, row('')]
 }
 
-/** The reader's progress through a pending question: current question, highlighted option, chosen labels and custom answer. */
-export interface QuestionDraft { index: number; optionIndex: number; selected: string[]; custom: EditorState; customMode: boolean }
+/**
+ * The reader's progress through a pending question set: the current question, its highlighted option, chosen labels and
+ * custom answer, and the answers already confirmed for the questions before it. The set is sent only when the last
+ * question is confirmed.
+ */
+export interface QuestionDraft {
+  index: number
+  optionIndex: number
+  selected: string[]
+  custom: EditorState
+  customMode: boolean
+  answers: AskUserQuestionAnswerItem[]
+}
 /**
  * A fresh question draft.
- * @returns a draft at the first question with nothing chosen.
+ * @returns a draft at the first question with nothing chosen and nothing answered.
  */
-export const questionDraft = (): QuestionDraft => ({ index: 0, optionIndex: 0, selected: [], custom: { text: '', cursor: 0 }, customMode: false })
+export const questionDraft = (): QuestionDraft => ({ index: 0, optionIndex: 0, selected: [], custom: { text: '', cursor: 0 }, customMode: false, answers: [] })
 /** Braille spinner frames, one cell each. */
 export const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const
 /** The welcome text under the whale on an empty conversation. */
@@ -848,7 +860,8 @@ const OPTION_DESCRIPTION_MIN_CELLS = 20
  * The current question's options, the custom answer and the keys. Each option has its number, which picks it, its label
  * and its description, wrapped to the width and never cut; the one in focus stands on the selection background across all
  * of its rows. The options around the focus that fit in a third of `height` show. The custom answer is a hint row until Tab
- * or typed text opens its composer. `Enter confirm` in the keys is also the mouse confirm target.
+ * or typed text opens its composer. `Enter` in the keys, `next` before the last question and `confirm` on it, is also the
+ * mouse confirm target.
  * @param pending - the pending question set.
  * @param draft - the reader's progress.
  * @param width - cells available.
@@ -874,7 +887,7 @@ export function questionControls(pending: PendingQuestion, draft: QuestionDraft,
   } else output.push(...wrapProse(row(span(' ✎  ', 'comment'), span('Tab', 'text'), span('  Write your own answer', 'muted')), width))
   const keys: KeyHint[] = [...options.length === 0 ? [] : [['↑↓', 'choose'], [options.length === 1 ? '1' : `1–${Math.min(9, options.length)}`, 'pick'],
     ['Space', question?.multiSelect === true ? 'toggle' : 'select']] satisfies KeyHint[],
-  ['Enter', 'confirm', { kind: 'question-confirm' }], ['Tab', draft.customMode ? 'options' : 'custom'], ['Esc', 'cancel']]
+  ['Enter', draft.index < pending.questions.length - 1 ? 'next' : 'confirm', { kind: 'question-confirm' }], ['Tab', draft.customMode ? 'options' : 'custom'], ['Esc', 'cancel']]
   output.push(row(''), ...hintRows(keys, width))
   return output
 }

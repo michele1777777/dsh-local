@@ -70,6 +70,17 @@ test('a single-select custom answer drops the option highlighted before typing',
 test('a single-select option chosen after typing custom text drops the text',async()=>clockTest(async advance=>{
   const {h,calls}=setup({pending:[question()]});try{await h.paste('draft');await h.key('',{tab:true});await h.key('',{downArrow:true});advance(350);await h.key('',{return:true});assert.deepEqual(calls.questions[0].answer,{answers:[{id:'plan-review',selected:['Keep planning']}]})}finally{h.dispose()}
 }))
+test('a question set is answered one question at a time and sent once, after the last',async()=>clockTest(async advance=>{
+  const pending=question();pending.questions.push({id:'engine',header:'Engine',question:'Which engine?',options:[{label:'Godot'},{label:'Web'}],multiSelect:false},{id:'notes',header:'Notes',question:'Anything else?',options:[],multiSelect:false})
+  const {h,calls}=setup({pending:[pending]});try{
+    advance(350);await h.key('',{return:true});assert.equal(calls.questions.length,0);assert.match(h.text(),/question 2 of 3/);assert.match(h.text(),/Which engine\?/);assert.match(h.text(),/Enter next/)
+    await h.key('',{return:true});assert.match(h.text(),/question 2 of 3/,'a repeated Enter right after advancing does not skip the next question')
+    await h.key('2');advance(350);await h.key('',{return:true});assert.match(h.text(),/question 3 of 3/);assert.match(h.text(),/Enter confirm/)
+    advance(350);await h.key('',{return:true});assert.equal(calls.questions.length,0,'an empty answer keeps the reader on the question')
+    await h.paste('Short please');await h.key('',{return:true})
+    assert.deepEqual(calls.questions,[{id:'question-1',answer:{answers:[{id:'plan-review',selected:['Approve']},{id:'engine',selected:['Web']},{id:'notes',selected:[],custom:'Short please'}]}}])
+  }finally{h.dispose()}
+}))
 test('transcript focus expands tools and preserves an unsent composer draft',async()=>{
   const t=fixture().transcript;t.items=[tool({result:{card:'terminal',output:Array.from({length:25},(_,i)=>`UNIQUE-${i}`).join('\n'),exitCode:0}})]
   const {h,store,calls}=setup({transcript:t});try{await h.paste('draft');await h.key('o',{ctrl:true});assert.equal(store.getState().panel,'transcript');await h.key('',{home:true,ctrl:true});assert.match(h.text(),/▾ • Run {4}pnpm test --filter auth/);await h.key('',{downArrow:true,shift:true});await h.key('',{downArrow:true,shift:true});assert.match(h.text(),/UNIQUE-0/);await h.key('',{return:true});assert.equal(calls.submit.length,0);await h.key('',{escape:true});assert.match(h.text(),/draft/)}finally{h.dispose()}

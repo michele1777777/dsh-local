@@ -628,13 +628,21 @@ export function App({ store, controller, terminal, animations }: {
           : qDraft.customMode && customText !== ''
             ? { selected: [], custom: customText }
             : { selected: chosen, custom: chosen.length === 0 ? customText : '' }
-        controller.answerQuestion(pending.id, {
-          answers: [{
-            id: q.id,
-            selected: answer.selected,
-            ...(answer.custom === '' ? {} : { custom: answer.custom }),
-          }],
-        })
+        // Every question needs an answer: an empty one keeps the reader on it.
+        if (answer.selected.length === 0 && answer.custom === '') return
+        const answers = [...qDraft.answers, {
+          id: q.id,
+          selected: answer.selected,
+          ...(answer.custom === '' ? {} : { custom: answer.custom }),
+        }]
+        if (qDraft.index < pending.questions.length - 1) {
+          // The next question opens fresh, with the same guard against a held or repeated Enter as a new prompt.
+          promptMountedAt.current = Date.now()
+          setQDraft({ ...questionDraft(), index: qDraft.index + 1, answers })
+          setPanelOffset(0)
+          return
+        }
+        controller.answerQuestion(pending.id, { answers })
         return
       }
       case 'open-permissions': {
