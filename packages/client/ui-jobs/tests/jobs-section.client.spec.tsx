@@ -53,7 +53,7 @@ function job(over: Partial<JobView> = {}): JobView {
   }
 }
 
-/** A job that left retained output behind, so its row offers a panel even once settled. */
+/** A job that left retained output behind. */
 function outputJob(over: Partial<JobView> = {}): JobView {
   return job({ output: { total: 12, earliest: 0 }, ...over })
 }
@@ -162,14 +162,15 @@ describe('JobsSection visibility', () => {
 })
 
 describe('JobsSection rows', () => {
-  it('renders a settled job without retained output as a static row', () => {
+  it('opens a settled job even without retained output', () => {
     render(<JobsSection {...props([
       job({ id: 'subagent-1' as JobView['id'], kind: 'subagent', label: 'explore the repo', status: 'completed', finishedAt: 1_700_000_003_000 }),
     ])} />)
     // The section heading names the region, so the list carries no name of its own.
     expect(screen.getByRole('list').hasAttribute('aria-label')).toBe(false)
     expect(screen.getByText('explore the repo')).toBeDefined()
-    expect(screen.queryByRole('button', { name: zh['row.expandAria'].replace('{label}', 'explore the repo') })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['row.expandAria'].replace('{label}', 'explore the repo') }))
+    expect(screen.getByRole('button', { name: zh['row.collapseAria'].replace('{label}', 'explore the repo') }).getAttribute('aria-expanded')).toBe('true')
   })
 
   it('offers a panel on a live row before any output arrived', () => {
@@ -350,12 +351,12 @@ describe('JobsSection rows', () => {
     expect(screen.getByText('bash · exit code: 71')).toBeDefined()
   })
 
-  it('keeps the trailing column on a row without output, with no chevron and no row button', () => {
+  it('gives a settled row without output a row button and a chevron in its trailing column', () => {
     const view = render(<JobsSection {...props([job({ status: 'completed', finishedAt: 1_700_000_000_001 })])} />)
     const line = view.container.querySelector('[data-job-row]') as HTMLElement
-    expect(within(line).queryByRole('button')).toBeNull()
+    expect(within(line).getAllByRole('button')).toHaveLength(1)
     expect(line.lastElementChild?.getAttribute('aria-hidden')).toBe('true')
-    expect(line.lastElementChild?.childElementCount).toBe(0)
+    expect(line.lastElementChild?.childElementCount).toBe(1)
   })
 
   it('places the fold chevron after the settled count', () => {

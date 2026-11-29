@@ -72,14 +72,6 @@ function isLive(job: JobView): boolean {
   return job.status === 'running' || job.status === 'stopping'
 }
 
-/**
- * Whether the row offers an output panel: every live job (its output may
- * still arrive) and a settled one that left retained output behind.
- */
-function isObservable(job: JobView): boolean {
-  return isLive(job) || job.output.total > 0
-}
-
 /** The one-line qualifier beside the status: live progress while running, the terminal reason once settled. */
 function jobDetail(job: JobView): string | undefined {
   return job.progress ?? job.detail
@@ -189,7 +181,7 @@ function ordered(jobs: readonly JobView[]): JobView[] {
  */
 type KillState = 'idle' | 'armed' | 'pending' | 'failed'
 
-/** One job row plus, when observable and expanded, its live output panel. */
+/** One job row plus, when expanded, its output panel; every row expands, including a settled one without retained output. */
 function JobItem({ job, view, expanded, now, onToggle, kill, renderFactorySlot, t }: Pick<JobsSectionProps, 'renderFactorySlot'> & {
   job: JobView
   view: ObservedJob | undefined
@@ -204,7 +196,6 @@ function JobItem({ job, view, expanded, now, onToggle, kill, renderFactorySlot, 
   const live = isLive(job)
   const status = statusLabel(job.status, t)
   const detail = jobDetail(job)
-  const observable = isObservable(job)
   const labels = useMemo(() => terminalLabels(t), [t])
   const elapsed = live ? now - job.startedAt : (job.finishedAt ?? job.startedAt) - job.startedAt
   const duration = formatDuration(elapsed, t)
@@ -241,24 +232,20 @@ function JobItem({ job, view, expanded, now, onToggle, kill, renderFactorySlot, 
         anchor={(
           // A command its cell clips crawls into view while the pointer rests on the row.
           <div
-            className={observable ? `${css.rowLine} ${css.rowInteractive}` : css.rowLine}
+            className={`${css.rowLine} ${css.rowInteractive}`}
             data-job-row=""
             {...marquee}
           >
-            {observable
-              ? (
-                <button
-                  type="button"
-                  className={css.row}
-                  aria-expanded={expanded}
-                  aria-label={t(expanded ? 'row.collapseAria' : 'row.expandAria', { label: job.label })}
-                  aria-describedby={summaryId}
-                  onClick={onToggle}
-                >
-                  {body}
-                </button>
-              )
-              : <span className={css.row}>{body}</span>}
+            <button
+              type="button"
+              className={css.row}
+              aria-expanded={expanded}
+              aria-label={t(expanded ? 'row.collapseAria' : 'row.expandAria', { label: job.label })}
+              aria-describedby={summaryId}
+              onClick={onToggle}
+            >
+              {body}
+            </button>
             {kill !== undefined
               ? (
                 <Tooltip label={killTitle} side="bottom" align="end" delayMs={500} portal>
@@ -284,9 +271,9 @@ function JobItem({ job, view, expanded, now, onToggle, kill, renderFactorySlot, 
                 </Tooltip>
               )
               : null}
-            {/* The row button's overlay takes presses here too; a row without output keeps the column empty. */}
+            {/* The row button's overlay takes presses here too. */}
             <span className={css.chevron} aria-hidden="true">
-              {observable ? <IconChevronDownOutlineRegular size={14} className={expanded ? css.chevronOpen : undefined} /> : null}
+              <IconChevronDownOutlineRegular size={14} className={expanded ? css.chevronOpen : undefined} />
             </span>
           </div>
         )}
@@ -324,8 +311,8 @@ function JobItem({ job, view, expanded, now, onToggle, kill, renderFactorySlot, 
  * rows come first; settled rows fold under a count that expands and clears
  * client-side. Each of the two groups shows five rows and then a fold control
  * that shows the rest, once that holds back two rows or more; the choice is
- * kept per Session. Expanding an observable row (a live job, or a settled one
- * with retained output) starts its observation stream, and collapsing it or
+ * kept per Session. Expanding any row, including a settled one without
+ * retained output, starts its observation stream, and collapsing it or
  * folding it out of the list stops it — output only flows while someone is
  * watching. A running row carries a two-press stop button that requests a
  * human kill through the job controller.
@@ -377,13 +364,13 @@ export function JobsSection({
     return () => { clearInterval(timer) }
   }, [liveRows.length])
 
-  // Observation follows visibility: the stream opens when an observable panel
+  // Observation follows visibility: the stream opens when a row's panel
   // expands and closes when it collapses, its row folds out of the list, or
   // the section unmounts.
   const expandedRow = expandedKey === undefined
     ? undefined
     : [...shownLive, ...shownSettled].find(job => String(job.id) === expandedKey)
-  const activeJob = expandedRow !== undefined && isObservable(expandedRow) ? expandedRow.id : undefined
+  const activeJob = expandedRow?.id
   useEffect(() => {
     if (activeJob === undefined) return
     return observe(sessionId, activeJob)
@@ -440,7 +427,7 @@ export function JobsSection({
     <JobItem
       key={String(job.id)}
       job={job}
-      view={isObservable(job) ? observedViews[String(job.id)] : undefined}
+      view={observedViews[String(job.id)]}
       expanded={expandedKey === String(job.id)}
       now={now}
       onToggle={() => {
