@@ -35,9 +35,6 @@
         disabled: !!js process.platform !== 'win32'
       - id: tool-fs
         name: '@deepseek-ai/dsh-tool-fs'
-        config:
-          # Set false to drop the apply_patch tool beside edit.
-          applyPatch: false
       - id: tool-fs-search
         name: '@deepseek-ai/dsh-tool-fs-search'
         config:
@@ -163,10 +160,12 @@
         config:
           fetch: true
           searchTimeoutMs: 60000
+      - id: tool-cordis
+        name: '@deepseek-ai/dsh-tool-cordis'
       - id: present
         name: '@deepseek-ai/dsh-tool-present'
-      - id: tool-office
-        name: '@deepseek-ai/dsh-tool-office'
+      - id: tool-document
+        name: '@deepseek-ai/dsh-tool-document'
       # Available wherever the Host supplies an editable profile, as in Creator mode. Each action
       # still needs danger-full-access or approval for that call; Smart approval reviews it.
       - id: tool-plugin-manager

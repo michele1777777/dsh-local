@@ -1,6 +1,6 @@
 /** Imported human turns have their own visible Chat node; injected context remains hidden. */
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PropsRuntime, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-prechat/types'
 import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'

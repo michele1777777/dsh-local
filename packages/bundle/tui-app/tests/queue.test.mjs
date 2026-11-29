@@ -73,7 +73,7 @@ async function loop(script) {
   const { default: LlmRuntime, createUserMessage } = await import('@deepseek-ai/dsh-llm')
   const { default: SessionStore, SessionId } = await import('@deepseek-ai/dsh-session')
   const { default: SystemPrompt } = await import('@deepseek-ai/dsh-system-prompt')
-  const NativeToolExecutor = await import('@deepseek-ai/dsh-tool-executor-native')
+  const NativeToolExecutor = await import('@deepseek-ai/dsh-tool-registry-native')
   const { default: ToolRuntime } = await import('@deepseek-ai/dsh-tools')
   const { default: AgentRegistry } = await import('@deepseek-ai/dsh-agent')
   const { default: AgentLoop } = await import('@deepseek-ai/dsh-agent-loop')

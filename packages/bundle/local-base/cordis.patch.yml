@@ -85,3 +85,10 @@
       name: '@deepseek-ai/dsh-web-search-exa'
     - id: web-search-tavily
       name: '@deepseek-ai/dsh-web-search-tavily'
+
+# Exa answers web searches by default (EXA_API_KEY); the Web search settings page or DSH_WEB_SEARCH_PROVIDER selects
+# another provider. A patch replaces the row's whole config, so base's `fetchProvider` is restated.
+- id: web
+  config:
+    searchProvider: exa
+    fetchProvider: http

@@ -27,12 +27,12 @@ id: 2026-11-08-laya-pruner-and-prechat-sources
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-10-27-retry-control-input"
-    after: "4866a55ed9db9a26e4307c47928da28e1fd5e7d576670e71ad3748ae3bcce134"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "0f2c8ad4f587e9d557d75c5bf83aa1b5f7f24f2ec51a044d6d2f26c61976d1d4"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-10-27-retry-control-input"
-    after: "695c89089a34c37ac3802d8fd85dcc1ebcde8570171bb2f0ded7726977c2cfbe"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "d7dd3c308b69e5fd1fd003f3b57bfbd1e9c222fded7e8a528a5a40b3b3b41aa4"
     decision: same-version
   - root: "event:laya-pruner/end"
     previous: null
@@ -47,12 +47,12 @@ changes:
     after: "844f4e5cda61a8ad9eb56e5fdebdb957885a06547376a81e0e934cd62cf5f235"
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-10-27-retry-control-input"
-    after: "0a16720171d425716131b280ffa63195f051ea7904749a92c2284172de51c9e8"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "a731063a762a6f2a36c1cbf1e0cf56f2107a93ea56d4ca29d614509f755a3e1f"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-10-27-retry-control-input"
-    after: "fbb1f43601d315321f0da2829e875f0658749383e842d07a0fc1f1a58281cf1f"
+    previous: "2026-11-24-todo-reminder-source"
+    after: "4c16de34a6c6f832dd7bac6f3b183a70ae2e3aaaa132a99c98a0af363acf5d83"
     decision: same-version
 ```
 

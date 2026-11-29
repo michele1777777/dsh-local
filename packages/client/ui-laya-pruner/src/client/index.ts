@@ -9,7 +9,7 @@ import { LayaPrunerPanel } from './LayaPrunerPanel.tsx'
 import { de, en, es, fr, ja, NS, pt, ru, type LayaPrunerKey, zh } from './locales.ts'
 import { layaPrunerDefinition } from './laya-definition.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** laya_context_pruner node copy. */
     layaPruner: LayaPrunerKey

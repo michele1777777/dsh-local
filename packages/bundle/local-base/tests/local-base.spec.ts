@@ -27,7 +27,7 @@ function compose(localRoutes?: LocalRoute[]): EntryOptions[] {
     warnings.push(message)
   })
   expect(warnings).toEqual([])
-  return entries
+  return entries.data
 }
 
 /**
@@ -79,7 +79,7 @@ describe('dsh-local-base bundle', () => {
     ])
   })
 
-  it('inserts prepared conversations, Laya, and both search providers from its own dependencies', () => {
+  it('inserts prepared conversations, Laya, and both search providers from its own dependencies, with Exa searching by default', () => {
     const entries = compose()
     const manifest = JSON.parse(readFileSync(resolve(bundles, 'local-base/package.json'), 'utf8')) as { dependencies: Record<string, string> }
     expect(row(entries, 'auto-review')).toBeUndefined()
@@ -89,6 +89,6 @@ describe('dsh-local-base bundle', () => {
     const prechat = (row(entries, 'prechat')?.config as { routes: unknown }).routes
     expect(withEnv(prechat, {})).toEqual([])
     expect(withEnv(prechat, {}, routes)).toEqual([{ provider: 'c', model: 'c-1' }])
-    expect(row(entries, 'web')?.config).toEqual({ searchProvider: 'deepseek-search-api', fetchProvider: 'http' })
+    expect(row(entries, 'web')?.config).toEqual({ searchProvider: 'exa', fetchProvider: 'http' })
   })
 })

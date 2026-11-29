@@ -62,7 +62,7 @@
     "@deepseek-ai/dsh-compaction-laya-pruner": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "clsx": "^2.0.0",
-    "react": "^18.2.0",
+    "react": "^19.3.1",
     "@testing-library/react": "^16.3.0"
   },
   "dependencies": {}

@@ -81,6 +81,6 @@ export const pt: Record<PrechatKey, string> = {
   error: 'Não foi possível importar a conversa. {detail}', fileError: 'Escolha um único arquivo .txt UTF-8 de até 256 KiB.',
   placeholder: 'USER: Sua pergunta de exemplo.\nASSISTANT: Sua resposta de exemplo.',
 }
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { prechat: PrechatKey }
 }

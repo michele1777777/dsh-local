@@ -1,5 +1,5 @@
 /** Framework-derived props of the per-session import overlay. */
-import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Draft } from './dialog.ts'
 import type {} from './locales.ts'
 /** Draft observable and actions supplied by the owning session. */

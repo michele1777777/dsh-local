@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LayaPrunerItem } from '@deepseek-ai/dsh-compaction-laya-pruner'
 import clsx from 'clsx'
 import css from './LayaPrunerPanel.module.css'
