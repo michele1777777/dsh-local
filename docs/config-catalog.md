@@ -3970,6 +3970,31 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-repeat-tool-reminder -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-request-hold -->
+<a id="deepseek-aidsh-request-hold"></a>
+
+## `@deepseek-ai/dsh-request-hold`
+
+- `inject`: `sessions` · `workingDirectory`
+- `source`: [`packages/guard/request-hold/src/index.ts:31`](../packages/guard/request-hold/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /**
+   * Files that hold model requests while they are fresh. A path is absolute, starts with `~/` for the home
+   * directory, or is relative to the working directory of the Session that sends the request. An empty list holds
+   * nothing.
+   */
+  files: string[]
+  /** A file holds requests only while it was modified less than this many milliseconds ago. */
+  freshMs: number
+  /** Milliseconds between two looks at the files while a request is held. */
+  pollMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-request-hold -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-sandbox-local -->
 <a id="deepseek-aidsh-sandbox-local"></a>
 

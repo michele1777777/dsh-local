@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Requêtes au modèle en attente",
+    "description": "Attend avant chaque requête au modèle tant qu'un fichier de la liste indique qu'un autre programme a emprunté le GPU du serveur du modèle."
+  }
+}

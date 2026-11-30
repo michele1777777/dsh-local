@@ -36,6 +36,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-compaction-laya-pruner": "workspace:*",
     "@deepseek-ai/dsh-prechat": "workspace:*",
+    "@deepseek-ai/dsh-request-hold": "workspace:*",
     "@deepseek-ai/dsh-web-search-exa": "workspace:*",
     "@deepseek-ai/dsh-web-search-tavily": "workspace:*"
   },

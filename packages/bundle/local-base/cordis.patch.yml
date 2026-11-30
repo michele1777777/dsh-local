@@ -26,6 +26,22 @@
       config:
         routes: []
 
+# Model requests wait while another program has lent the model server's GPU. Such a program (a game being played, an
+# image generator) unloads the local model, works, and loads it again; a server that loads its model on the next
+# request would undo that as soon as the agent sent one. The program marks the lend with a file it touches while it
+# works; list those files in the user patch. A path is absolute, starts with `~/`, or is relative to the Session's
+# working directory. A file not touched for `freshMs` no longer holds anything, so a program that died holds nothing.
+#
+#   - id: request-hold
+#     config:
+#       files:
+#         - .some-tool/gpu-lease.json
+- insert:
+    - id: request-hold
+      name: '@deepseek-ai/dsh-request-hold'
+      config:
+        files: []
+
 # Host-plane compaction, used where no agent preset composes its own (ACP, headless): summaries go to the
 # summary twin of the conversation's route, so a local server never sees an unknown route.
 - id: compaction-basic

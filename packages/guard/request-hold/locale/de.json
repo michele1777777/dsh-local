@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Modellanfragen angehalten",
+    "description": "Wartet vor jeder Modellanfrage, solange eine gelistete Datei zeigt, dass ein anderes Programm die GPU des Modellservers geliehen hat."
+  }
+}

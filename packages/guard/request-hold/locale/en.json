@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model requests on hold",
+    "description": "Wait before every model request while a listed file shows that another program has lent the model server's GPU."
+  }
+}

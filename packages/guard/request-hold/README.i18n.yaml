@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/guard/request-hold/README.md
+/:
+  en: dd357ff17ea76aaf
+  zh: 6f390f7a8877164b
+/deepseek-ai-dsh-request-hold:
+  en: ff3ff1083cd8a37d
+  zh: 21cccd64926fc922
+/deepseek-ai-dsh-request-hold/summary:
+  en: 927664b54d362812
+  zh: 30e7e57e23c938ff
+/deepseek-ai-dsh-request-hold/table-of-contents:
+  en: 6e3e8a0f76f57f69
+  zh: b34853f7331d6d3a
+/deepseek-ai-dsh-request-hold/use:
+  en: 2459016b5671bf5d
+  zh: a73d1604dd876d78
+/deepseek-ai-dsh-request-hold/configure-the-files:
+  en: 7394ee73ced4ebf1
+  zh: 3adee9b501ec229c
+/deepseek-ai-dsh-request-hold/behavior:
+  en: ea589e2f432d9cc8
+  zh: be4258600de7ca94
+/deepseek-ai-dsh-request-hold/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-request-hold/model-experience/no-model-visible-change:
+  en: c63aff5e0ca113b0
+  zh: 7ecf25307aecd64d
+/deepseek-ai-dsh-request-hold/model-experience/no-model-visible-change/what-the-model-sees:
+  en: 314bf1799e01659d
+  zh: 3e4ed78e341311fd
+/deepseek-ai-dsh-request-hold/model-experience/no-model-visible-change/token-effect:
+  en: d444235e5198287f
+  zh: 7af90b02ff879158
+/deepseek-ai-dsh-request-hold/model-experience/no-model-visible-change/kv-cache-effect:
+  en: f96ac908dd28d4fc
+  zh: aea513326c44ad68
+/deepseek-ai-dsh-request-hold/known-limitations-and-deferred-work:
+  en: dc4ca70fc63b4003
+  zh: 558111c3f88f75b6
+/deepseek-ai-dsh-request-hold/known-limitations-and-deferred-work/dev-note:
+  en: 45ec51258109208a
+  zh: 2baf3446ee7dec80

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pedidos ao modelo em espera",
+    "description": "Espera antes de cada pedido ao modelo enquanto um arquivo da lista indica que outro programa tomou emprestada a GPU do servidor do modelo."
+  }
+}
