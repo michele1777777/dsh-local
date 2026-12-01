@@ -11,7 +11,7 @@ import { ReadinessLine } from './ReadinessLine.tsx'
 import { createReadinessSource } from './readiness-source.ts'
 
 /** Slot, locale and Host access. */
-export const inject = ['slots', 'locale', 'remote']
+export const inject = ['slots', 'locale', 'remote', 'remote.modelReadiness']
 
 /**
  * Register the readiness line on every conversation's composer dock.
