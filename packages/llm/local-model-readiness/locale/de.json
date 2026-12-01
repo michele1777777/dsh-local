@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bereitschaft lokaler Modelle",
+    "description": "Zeigt, ob der lokale Modellserver das Modell bereitstellt, das eine Sitzung gewählt hat."
+  }
+}

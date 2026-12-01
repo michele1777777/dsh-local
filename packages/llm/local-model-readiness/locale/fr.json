@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Disponibilité du modèle local",
+    "description": "Indique si le serveur de modèles local sert le modèle choisi par une session."
+  }
+}

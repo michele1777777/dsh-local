@@ -3243,6 +3243,42 @@ export type Config = Readonly<Record<string, never>>
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-llm-retry -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-local-model-readiness -->
+<a id="deepseek-aidsh-local-model-readiness"></a>
+
+## `@deepseek-ai/dsh-local-model-readiness`
+
+- `source`: [`packages/llm/local-model-readiness/src/index.ts:40`](../packages/llm/local-model-readiness/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /** OpenAI-compatible base URL of the local model server, such as `http://127.0.0.1:8080/v1`. */
+  endpoint: string
+  /** Credential sent as a bearer token with every probe; none when absent. */
+  apiKey?: string
+  /** Local routes; a Session on any other route has no readiness. */
+  routes: LocalRoute[]
+  /** Milliseconds between two probes while a Session is not ready. */
+  pollMs: number
+  /** Milliseconds after which a probe without an answer counts as unreachable. */
+  timeoutMs: number
+}
+
+/** One route of the `local-models` row: the provider route and model a Session can choose, and how to recognize it. */
+export interface LocalRoute {
+  /** Provider route name. */
+  provider: string
+  /** Model id the route sends in requests. */
+  model: string
+  /** Id the server reports for this model when it differs from {@link LocalRoute.model}. */
+  served?: string
+  /** Path below the base URL that reports the served model; `models` when absent. */
+  probe?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-local-model-readiness -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-lsp-stdio -->
 <a id="deepseek-aidsh-lsp-stdio"></a>
 

@@ -17,6 +17,8 @@
 #           summary: my-route-summary   # optional: reasoning-off twin route that writes the compaction summaries
 #           laya: true                  # optional: the model server answers POST /v1/laya/compact (DSH_LAYA=managed)
 #           prechat: true               # optional: the route accepts /prechat conversations
+#           served: My-Model-Folder     # optional: the id the server reports for this model, when not `model`
+#           probe: model                # optional: path below the server URL that reports the served model (`models`)
 #
 # Values are read as written, so they must be literals (no `!!js`).
 - insert:
@@ -41,6 +43,22 @@
       name: '@deepseek-ai/dsh-request-hold'
       config:
         files: []
+
+# A Session on a local route is ready only while the model server reports that route's model: the server at
+# DSH_LOCAL_LLM_URL is asked `GET <probe>` (default `models`) when the Session opens, on every model change, and again
+# while the answer differs. The TUI status line and the line above the Web composer say "Loading model…" until then,
+# and explain a server that serves another model or does not answer. A route whose server reports another id for the
+# same model (a model folder name, say) names it in `served`; a server whose `models` lists models it has not loaded
+# names a path that reports only the loaded one in `probe`.
+- insert:
+    - id: model-readiness
+      name: '@deepseek-ai/dsh-local-model-readiness'
+      config:
+        endpoint: !!js process.env.DSH_LOCAL_LLM_URL || 'http://127.0.0.1:8080/v1'
+        apiKey: !!js process.env.DSH_LOCAL_LLM_API_KEY || undefined
+        routes: !!js >-
+          ([...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.routes ?? [])
+            .map(route => ({ provider: route.provider, model: route.model, ...route.served ? { served: route.served } : {}, ...route.probe ? { probe: route.probe } : {} }))
 
 # Host-plane compaction, used where no agent preset composes its own (ACP, headless): summaries go to the
 # summary twin of the conversation's route, so a local server never sees an unknown route.

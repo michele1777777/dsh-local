@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/llm/local-model-readiness/README.md
+/:
+  en: 44a43ffb4a861de6
+  zh: 3fee4fb72089baaf
+/deepseek-ai-dsh-local-model-readiness:
+  en: 8b97693b49833a1d
+  zh: aea72129f1add66f
+/deepseek-ai-dsh-local-model-readiness/summary:
+  en: 3133289a15d1bbc0
+  zh: a1204e3e92729507
+/deepseek-ai-dsh-local-model-readiness/table-of-contents:
+  en: d301207a127b56a9
+  zh: f5f0f1e385f44f93
+/deepseek-ai-dsh-local-model-readiness/use:
+  en: 4686acf9aa8fe3a3
+  zh: 2360816474a06afe
+/deepseek-ai-dsh-local-model-readiness/configure-the-routes:
+  en: 2aecd109272aeec6
+  zh: 715fb5b40228cbc8
+/deepseek-ai-dsh-local-model-readiness/behavior:
+  en: 1ca9457ddd737147
+  zh: b51cc79303706847
+/deepseek-ai-dsh-local-model-readiness/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-local-model-readiness/model-experience/no-model-visible-change:
+  en: c63aff5e0ca113b0
+  zh: c4cbfae13ba86ebd
+/deepseek-ai-dsh-local-model-readiness/model-experience/no-model-visible-change/what-the-model-sees:
+  en: 94a31a1842330bf0
+  zh: 8f72890b8cc0a2bd
+/deepseek-ai-dsh-local-model-readiness/model-experience/no-model-visible-change/token-effect:
+  en: d444235e5198287f
+  zh: 7af90b02ff879158
+/deepseek-ai-dsh-local-model-readiness/model-experience/no-model-visible-change/kv-cache-effect:
+  en: ce62d508d4cfb14b
+  zh: e05d1379c783dbcb
+/deepseek-ai-dsh-local-model-readiness/known-limitations-and-deferred-work:
+  en: 5e6cc3b8c6e13afa
+  zh: 66c2e92be0cedc55
+/deepseek-ai-dsh-local-model-readiness/known-limitations-and-deferred-work/dev-note:
+  en: 45ec51258109208a
+  zh: 3e3c2234ac41256d

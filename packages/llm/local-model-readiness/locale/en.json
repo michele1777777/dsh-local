@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Local model readiness",
+    "description": "Tell whether the local model server serves the model a Session has chosen."
+  }
+}

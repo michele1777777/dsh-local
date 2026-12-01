@@ -11,7 +11,15 @@ import { evaluate } from '@deepseek-ai/cordis-plugin-loader'
 const bundles = fileURLToPath(new URL('../..', import.meta.url))
 const load = (path: string) => parseEntryYaml(readFileSync(resolve(bundles, path), 'utf8')) as PatchOptions[]
 
-interface LocalRoute { provider: string; model: string; summary?: string; laya?: boolean; prechat?: boolean }
+interface LocalRoute {
+  provider: string
+  model: string
+  summary?: string
+  laya?: boolean
+  prechat?: boolean
+  served?: string
+  probe?: string
+}
 
 /** The routes a machine's patch layer would declare on the `local-models` row. */
 const routes: LocalRoute[] = [
@@ -90,5 +98,24 @@ describe('dsh-local-base bundle', () => {
     expect(withEnv(prechat, {})).toEqual([])
     expect(withEnv(prechat, {}, routes)).toEqual([{ provider: 'c', model: 'c-1' }])
     expect(row(entries, 'web')?.config).toEqual({ searchProvider: 'exa', fetchProvider: 'http' })
+  })
+
+  it('checks every local route against the model server, with its personal served name and probe path', () => {
+    const entries = compose()
+    const manifest = JSON.parse(readFileSync(resolve(bundles, 'local-base/package.json'), 'utf8')) as { dependencies: Record<string, string> }
+    const readiness = row(entries, 'model-readiness')!
+    expect(manifest.dependencies).toHaveProperty(readiness.name)
+    const config = readiness.config as { endpoint: unknown; apiKey: unknown; routes: unknown }
+    expect(withEnv(config.endpoint, {})).toBe('http://127.0.0.1:8080/v1')
+    expect(withEnv(config.endpoint, { DSH_LOCAL_LLM_URL: 'http://gpu.example:8080/v1' })).toBe('http://gpu.example:8080/v1')
+    expect(withEnv(config.apiKey, {})).toBeUndefined()
+    expect(withEnv(config.apiKey, { DSH_LOCAL_LLM_API_KEY: 'k' })).toBe('k')
+    expect(withEnv(config.routes, {})).toEqual([])
+    expect(withEnv(config.routes, {}, [...routes, { provider: 'd', model: 'd-1', served: 'D-Folder', probe: 'model' }])).toEqual([
+      { provider: 'a', model: 'a-1' },
+      { provider: 'b', model: 'b-1' },
+      { provider: 'c', model: 'c-1' },
+      { provider: 'd', model: 'd-1', served: 'D-Folder', probe: 'model' },
+    ])
   })
 })

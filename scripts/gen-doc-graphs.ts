@@ -846,6 +846,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores tasks independently of Session activation and queues due messages in each task\'s target Session.',
   },
   {
+    key: 'modelReadiness',
+    pkg: 'local-model-readiness',
+    title: 'Local model readiness',
+    mode: 'core',
+    note: 'Probes the local model server for each Session on a configured local route and announces readiness to the user interfaces.',
+  },
+  {
     key: 'goals',
     pkg: 'goal',
     title: 'Same-session goal domain',

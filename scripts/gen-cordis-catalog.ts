@@ -1208,6 +1208,8 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',
   ConnectorOperationId: 'account operation id is owned by packages/client/ui-connector-account/README.md',
   SyncedConfig: 'packages/client/config/README.md',
+  ModelReadiness: 'local route readiness is owned by packages/llm/local-model-readiness/README.md',
+  ModelReadinessChanged: 'readiness payload is owned by packages/llm/local-model-readiness/README.md',
   CliAccountRegistration: 'vendor CLI and account registration is owned by packages/connector/cli-account/README.md',
   CliAccountHandle: 'registered account handle is owned by packages/connector/cli-account/README.md',
   UpstreamSkillsRegistration: 'entry skill and pinned upstream files registration is owned by packages/connector/upstream-skills/README.md',

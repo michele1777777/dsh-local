@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prontidão do modelo local",
+    "description": "Indica se o servidor de modelos local serve o modelo escolhido por uma sessão."
+  }
+}

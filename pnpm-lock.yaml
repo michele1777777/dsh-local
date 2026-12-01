@@ -3040,6 +3040,9 @@ importers:
       '@deepseek-ai/dsh-compaction-laya-pruner':
         specifier: workspace:*
         version: link:../../compaction/compaction-laya-pruner
+      '@deepseek-ai/dsh-local-model-readiness':
+        specifier: workspace:*
+        version: link:../../llm/local-model-readiness
       '@deepseek-ai/dsh-prechat':
         specifier: workspace:*
         version: link:../../context/prechat
