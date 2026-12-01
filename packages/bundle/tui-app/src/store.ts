@@ -1,4 +1,5 @@
 /** Presentation store; durable session state remains owned by SessionController. */
+import type { ModelReadiness } from '@deepseek-ai/dsh-local-model-readiness/types'
 import type { ModelSelection, PromptContentPart, SessionControlFrame, SessionProjectionValues, SkillEntry } from '@deepseek-ai/dsh-api-session-controller'
 import type { JobView } from '@deepseek-ai/dsh-api-job-controller'
 import type { MessageId } from '@deepseek-ai/dsh-llm'
@@ -103,6 +104,8 @@ export interface ChatState {
   /** The permission preset new sessions start with; the status line names the current preset only when it differs. */
   defaultPermission?: string | undefined
   expandedTools: boolean
+  /** Whether the local model server serves the current Session's model; undefined for a route that is not local. */
+  modelReadiness?: ModelReadiness | undefined
   /** Transient information shown above the composer; it clears after a few seconds or when a prompt or command is sent. */
   hint: string | undefined
   /** A failed local action, shown above the composer until the next keystroke, prompt or command; never a transcript entry. */

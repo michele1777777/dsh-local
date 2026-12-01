@@ -16,6 +16,7 @@ import { COPY_LABEL, markdownRows } from './markdown-layout.ts'
 import { BOX_MIN_WIDTH, boxBottom, boxLine, boxTop, fitRow, indentRows, onBackground, padText, row, rule, span, STATUS_DOT, textOfRow, twoSides, widthOf, wrapProse, wrapRow, type Row, type Span } from './rich-text.ts'
 import { contentSummary, jsonText, safeText, tokens } from './terminal.ts'
 import { splitShellText } from './shell.ts'
+import { readinessWarning } from './readiness.ts'
 
 /** Auto copy shared by the terminal's permission picker, status line, and inspector. */
 export const AUTO_PERMISSION = {
@@ -503,6 +504,8 @@ export function composerNotes(state: ChatState, width: number): Row[] {
     output.push(...indentRows(wrapProse(row(span(error.message, 'error'), ...error.usage === undefined ? [] : [span(` · usage: ${error.usage}`, 'muted')]),
       Math.max(1, width - 4)), '    ', width, span('  × ', 'error')).slice(0, 3))
   }
+  const readiness = readinessWarning(state.modelReadiness)
+  if (readiness !== undefined) output.push(...indentRows(wrapProse(row(span(readiness, 'warning')), Math.max(1, width - 2)), '  ', width).slice(0, 3))
   if (state.hint !== undefined) output.push(...indentRows(wrapProse(row(span(state.hint, 'muted')), Math.max(1, width - 2)), '  ', width).slice(0, 2))
   return output
 }

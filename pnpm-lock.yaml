@@ -3342,6 +3342,9 @@ importers:
       '@deepseek-ai/dsh-home-paths':
         specifier: workspace:*
         version: link:../../util/home-paths
+      '@deepseek-ai/dsh-local-model-readiness':
+        specifier: workspace:*
+        version: link:../../llm/local-model-readiness
       '@deepseek-ai/dsh-persona':
         specifier: workspace:*
         version: link:../../preset/persona

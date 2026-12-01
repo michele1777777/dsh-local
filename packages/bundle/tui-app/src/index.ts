@@ -23,6 +23,7 @@ import type {} from '@deepseek-ai/dsh-api-job-controller'
 import type {} from '@deepseek-ai/dsh-jobs'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-smart-approval'
+import type {} from '@deepseek-ai/dsh-local-model-readiness'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import { foldPermissionAudit } from './permission-audit.ts'
 import { AUTO_PERMISSION } from './screen.ts'
@@ -211,6 +212,7 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
       state.cwd = agent.session.header.cwd ?? launchCwd
       state.status = agent.status
       state.selection = backend.selection(agent)
+      state.modelReadiness = ctx.get('modelReadiness')?.get(agent)
       state.projections = ctx.sessionProjections.snapshot(agent.session).values as SessionProjectionValues
       state.title = typeof state.projections.title === 'string' ? state.projections.title : ''
       state.preset = typeof state.projections.agentPreset === 'string' ? state.projections.agentPreset : undefined
@@ -268,6 +270,9 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
   ctx.on('smart-approval/status', ({ agent, reviewing }) => {
     if (!belongsToCurrent(agent)) return
     store.update((state) => { state.reviewingApprovals = Math.max(0, (state.reviewingApprovals ?? 0) + (reviewing ? 1 : -1)) })
+  })
+  ctx.on('model-readiness/changed', ({ sessionId, readiness }) => {
+    if (sessionId === current?.session.id) store.update((state) => { state.modelReadiness = readiness })
   })
   ctx.on('session/event', (session, event) => {
     const own = session === current?.session

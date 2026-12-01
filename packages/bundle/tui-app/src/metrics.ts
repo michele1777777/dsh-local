@@ -113,7 +113,7 @@ export function activity(state: ChatState): string {
   if (state.transcript.layaPruning === true) return layaPhaseLabel(state.transcript.layaPhase)
   if (state.transcript.compacting) return 'Compacting context'
   if (state.busy !== undefined) return state.busy
-  if (state.status !== 'running') return 'Ready'
+  if (state.status !== 'running') return state.modelReadiness === undefined || state.modelReadiness.state.kind === 'ready' ? 'Ready' : 'Loading model…'
   const active = state.transcript.items.filter(item => !item.settled)
   const tools = active.filter(item => item.kind === 'tool')
   const last = active.at(-1)
