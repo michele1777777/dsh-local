@@ -60,6 +60,18 @@ describe('probeRoute', () => {
     expect(seen.path).toBe('/v1/model')
   })
 
+  it('asks models for what is served when a custom probe path does not exist', async () => {
+    const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+      if (request.url === '/v1/models') json(200, '{"data":[{"id":"other-model"}]}')(response)
+      else json(404, '{"error":"unknown endpoint"}')(response)
+    })
+    servers.push(server)
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
+    expect(await probeRoute(base, { provider: 'p', model: 'x', served: 'Folder-X', probe: 'model' }, options))
+      .toEqual({ kind: 'mismatch', served: ['other-model'] })
+  })
+
   it('is a mismatch carrying the served ids when none is expected', async () => {
     const { endpoint } = await serve(json(200, '{"data":[{"id":"a"}]}'))
     expect(await probeRoute(endpoint, { provider: 'p', model: 'z' }, options)).toEqual({ kind: 'mismatch', served: ['a'] })

@@ -46,8 +46,25 @@ function reportedIds(text: string): string[] {
   return 'id' in body && typeof body.id === 'string' ? [body.id] : []
 }
 
+/** One GET's status and body, or undefined when no answer arrived in time. */
+async function ask(url: string, options: ProbeOptions): Promise<{ status: number; text: string } | undefined> {
+  const timeout = AbortSignal.timeout(options.timeoutMs)
+  const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
+  const headers: Record<string, string> = { accept: 'application/json' }
+  if (options.apiKey !== undefined) headers.authorization = `Bearer ${options.apiKey}`
+  try {
+    const response = await fetch(url, { headers, signal })
+    return { status: response.status, text: await response.text() }
+  } catch {
+    // A refused connection, a reset or the timeout all mean no usable answer; the caller's own abort propagates.
+    if (options.signal?.aborted === true) throw options.signal.reason
+    return undefined
+  }
+}
+
 /**
- * Ask the server at `endpoint` whether it serves the route's model.
+ * Ask the server at `endpoint` whether it serves the route's model. A custom `probe` path the server does not have
+ * (404) means another kind of server answers; its `models` listing then names what it serves.
  * @param endpoint - OpenAI-compatible base URL, such as `http://127.0.0.1:8080/v1`.
  * @param route - route to check.
  * @param options - credential, timeout and cancellation.
@@ -55,24 +72,18 @@ function reportedIds(text: string): string[] {
  * @throws the abort reason when `options.signal` aborts.
  */
 export async function probeRoute(endpoint: string, route: LocalRoute, options: ProbeOptions): Promise<ProbeOutcome> {
-  const url = `${endpoint.replace(/\/+$/u, '')}/${route.probe ?? 'models'}`
-  const timeout = AbortSignal.timeout(options.timeoutMs)
-  const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
-  const headers: Record<string, string> = { accept: 'application/json' }
-  if (options.apiKey !== undefined) headers.authorization = `Bearer ${options.apiKey}`
-  let status: number
-  let text: string
-  try {
-    const response = await fetch(url, { headers, signal })
-    status = response.status
-    text = await response.text()
-  } catch {
-    // A refused connection, a reset or the timeout all mean no usable answer; the caller's own abort propagates.
-    if (options.signal?.aborted === true) throw options.signal.reason
-    return { kind: 'unreachable' }
+  const base = endpoint.replace(/\/+$/u, '')
+  const path = route.probe ?? 'models'
+  const answer = await ask(`${base}/${path}`, options)
+  if (answer?.status === 404 && path !== 'models') {
+    const listing = await ask(`${base}/models`, options)
+    if (listing !== undefined && listing.status >= 200 && listing.status < 300) {
+      return { kind: 'mismatch', served: reportedIds(listing.text) }
+    }
   }
-  if (status === 503) return { kind: 'loading' }
-  if (status < 200 || status >= 300) return { kind: 'refused', status }
-  const served = reportedIds(text)
+  if (answer === undefined) return { kind: 'unreachable' }
+  if (answer.status === 503) return { kind: 'loading' }
+  if (answer.status < 200 || answer.status >= 300) return { kind: 'refused', status: answer.status }
+  const served = reportedIds(answer.text)
   return served.includes(expectedId(route)) ? { kind: 'ready' } : { kind: 'mismatch', served }
 }

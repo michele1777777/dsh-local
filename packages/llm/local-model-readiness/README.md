@@ -54,6 +54,8 @@ A probe is `GET <endpoint>/<probe>`. It reads every `data[].id` of a list reply,
 - `unreachable` without an answer within `timeoutMs`;
 - `refused` for any other status.
 
+A custom `probe` path that answers 404 means another kind of server is running; its `models` listing then gives the `mismatch` ids.
+
 Polling stops once the Session is ready and starts again on the next model change. A Session on any other route has no readiness.
 
 <a id="model-experience"></a>

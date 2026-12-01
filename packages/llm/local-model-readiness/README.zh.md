@@ -54,6 +54,8 @@ kind: "package-reference"
 - `unreachable`:`timeoutMs` 内没有回答;
 - `refused`:其他任何状态码。
 
+自定义 `probe` 路径回答 404 表示正在运行的是另一种服务器;此时用它的 `models` 列表给出 `mismatch` 的 id。
+
 会话就绪后停止轮询,下一次切换模型时重新开始。使用其他路由的会话没有就绪状态。
 
 <a id="model-experience"></a>
