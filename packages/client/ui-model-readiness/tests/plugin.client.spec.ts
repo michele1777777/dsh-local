@@ -54,7 +54,7 @@ describe('ui-model-readiness browser plugin', () => {
     const { ctx, remote, reads } = await bench()
     const entry = ctx.slots.entries('conversation.input.dock').find(candidate => candidate.options.id === 'model-readiness')
     expect(entry?.locale).toBe('model-readiness')
-    const injected = entry?.inject?.(sid('s1'))
+    const injected: unknown = entry?.inject === undefined ? undefined : Reflect.apply(entry.inject, undefined, [sid('s1')])
     if (!isReadinessHooks(injected)) throw new Error('the dock entry injects no readiness hook')
     const source = injected.hooks.readiness
     const stop = source.subscribe(() => {})

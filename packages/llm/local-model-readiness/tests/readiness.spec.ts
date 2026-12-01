@@ -191,7 +191,7 @@ describe('model readiness', () => {
     const ctx = new Context()
     contexts.push(ctx)
     await mountAgentLoopTestDependencies(ctx)
-    await expect(ctx.plugin(ModelReadinessService, { endpoint: '127.0.0.1:8080/v1', routes }).await()).rejects.toThrow()
+    await expect(ctx.plugin(ModelReadinessService, { endpoint: '127.0.0.1:8080/v1', routes, pollMs: 20, timeoutMs: 500 }).await()).rejects.toThrow()
   })
 
   it('sends the configured API key with every probe', async () => {
@@ -232,7 +232,7 @@ describe('model readiness', () => {
     const server = await fakeServer(['deepseek-abyss'])
     const { ctx, events } = await setup(server)
     const session = ctx.sessions.create(brandString<SessionId>('readiness-agentless'))
-    session.append('session/title', { title: 'no agent' })
+    session.append('approval/policy', { policy: 'ask' })
     session.append('model/selection', { provider: 'abyss', model: 'deepseek-abyss' })
     await settle(50)
     expect(events).toEqual([])
@@ -242,7 +242,7 @@ describe('model readiness', () => {
   it('loads without an agent registry and follows nothing', async () => {
     const ctx = new Context()
     contexts.push(ctx)
-    await ctx.plugin(ModelReadinessService, { endpoint: 'http://127.0.0.1:1/v1', routes }).await()
+    await ctx.plugin(ModelReadinessService, { endpoint: 'http://127.0.0.1:1/v1', routes, pollMs: 20, timeoutMs: 500 }).await()
     expect(ctx.modelReadiness).toBeDefined()
   })
 
