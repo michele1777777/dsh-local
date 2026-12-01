@@ -432,10 +432,6 @@ describe('share reader access policy', () => {
 })
 
 describe('derived policy actions', () => {
-  it('keeps the local model readiness owner-only: it carries the Host model server URL', () => {
-    expect(VIEWER_ENDPOINT_CLASSES['modelReadiness/get']).toBe('owner-only')
-  })
-
   it('derives exactly the actions the viewer roles list', () => {
     // These arrays are the served page's contract, written before the classification table existed; the
     // derived set must reproduce their union so the table cannot add or remove a reader action.

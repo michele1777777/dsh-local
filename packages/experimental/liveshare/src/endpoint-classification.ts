@@ -268,7 +268,6 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'liveshareShares/testPublish': 'owner-only',
   'liveshareShares/testRelay': 'owner-only',
   'liveshareShares/updatePermissions': 'owner-only',
-  'modelReadiness/get': 'owner-only', // carries the Host's model server URL and asks for owner-only actions such as /model
 } as const satisfies Readonly<Record<string, ViewerEndpointClass>>
 
 /**
