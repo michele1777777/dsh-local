@@ -4,32 +4,7 @@
  * @module @deepseek-ai/dsh-local-model-readiness/probe
  */
 
-/** One route of the `local-models` row: the provider route and model a Session can choose, and how to recognize it. */
-export interface LocalRoute {
-  /** Provider route name. */
-  provider: string
-  /** Model id the route sends in requests. */
-  model: string
-  /** Id the server reports for this model when it differs from {@link LocalRoute.model}. */
-  served?: string
-  /** Path below the base URL that reports the served model; `models` when absent. */
-  probe?: string
-}
-
-/**
- * What one probe found:
- * - `ready`: a reported id equals the expected id;
- * - `loading`: the server answered 503;
- * - `mismatch`: a 2xx answer without the expected id, with the ids it reported;
- * - `unreachable`: no answer, or none within the timeout;
- * - `refused`: any other status.
- */
-export type ProbeOutcome =
-  | { kind: 'ready' }
-  | { kind: 'loading' }
-  | { kind: 'mismatch'; served: readonly string[] }
-  | { kind: 'unreachable' }
-  | { kind: 'refused'; status: number }
+import type { LocalRoute, ProbeOutcome } from './types.ts'
 
 /** Request options of {@link probeRoute}. */
 export interface ProbeOptions {
