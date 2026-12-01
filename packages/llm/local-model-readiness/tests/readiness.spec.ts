@@ -21,12 +21,20 @@ afterEach(async () => {
 })
 
 /** A model server whose listed ids, status and delay the test changes; it counts the requests it receives. */
-interface FakeServer { endpoint: string; ids: string[]; status: number; delayMs: number; requests: number }
+interface FakeServer {
+  endpoint: string
+  ids: string[]
+  status: number
+  delayMs: number
+  requests: number
+  authorization?: string | undefined
+}
 
 async function fakeServer(ids: string[]): Promise<FakeServer> {
   const state: FakeServer = { endpoint: '', ids, status: 200, delayMs: 0, requests: 0 }
-  const server = createServer((_request, response) => {
+  const server = createServer((request, response) => {
     state.requests++
+    state.authorization = request.headers.authorization
     const { status } = state
     const body = JSON.stringify({ object: 'list', data: state.ids.map(id => ({ id })) })
     setTimeout(() => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(body) }, state.delayMs)
@@ -57,6 +65,9 @@ async function setup(server: FakeServer) {
     ctx.agentLoop.createAgent(ctx, { sessionId: brandString<SessionId>(`readiness-${contexts.length}-${next++}`), agentOptions: { provider, model } })
   return { ctx, events, create, createOwned }
 }
+
+/** Create an Agent with no model options through the mounted loop. */
+const harness = (ctx: Context) => ({ create: (id: SessionId) => ctx.agentLoop.create(id) })
 
 const settle = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -158,6 +169,81 @@ describe('model readiness', () => {
     const before = agent.session.snapshotEvents().length
     await until(() => ctx.modelReadiness.get(agent)?.state.kind === 'mismatch')
     expect(agent.session.snapshotEvents().length).toBe(before)
+  })
+
+  it('follows agents that already exist when it is mounted again, and announces null when it is disposed', async () => {
+    const server = await fakeServer(['deepseek-abyss'])
+    const ctx = new Context()
+    contexts.push(ctx)
+    await mountAgentLoopTestDependencies(ctx)
+    const harness = await mountAgentLoopTestHarness(ctx)
+    const events: ModelReadinessChanged[] = []
+    ctx.on('model-readiness/changed', (payload) => { events.push(payload) })
+    const agent = await harness.create(brandString<SessionId>('readiness-remount'), { provider: 'abyss', model: 'deepseek-abyss' })
+    const fiber = ctx.plugin(ModelReadinessService, { endpoint: server.endpoint, routes, pollMs: 20, timeoutMs: 500 })
+    await fiber.await()
+    await until(() => ctx.get('modelReadiness')?.get(agent)?.state.kind === 'ready')
+    await fiber.dispose()
+    expect(events.at(-1)).toEqual({ sessionId: agent.session.id, readiness: null })
+  })
+
+  it('refuses an endpoint that is not an http(s) URL when it loads', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    await mountAgentLoopTestDependencies(ctx)
+    await expect(ctx.plugin(ModelReadinessService, { endpoint: '127.0.0.1:8080/v1', routes }).await()).rejects.toThrow()
+  })
+
+  it('sends the configured API key with every probe', async () => {
+    const server = await fakeServer(['deepseek-abyss'])
+    const ctx = new Context()
+    contexts.push(ctx)
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(ModelReadinessService, { endpoint: server.endpoint, apiKey: 'local-key', routes, pollMs: 20, timeoutMs: 500 })
+    const harness = await mountAgentLoopTestHarness(ctx)
+    const agent = await harness.create(brandString<SessionId>('readiness-key'), { provider: 'abyss', model: 'deepseek-abyss' })
+    await until(() => ctx.modelReadiness.get(agent)?.state.kind === 'ready')
+    expect(server.authorization).toBe('Bearer local-key')
+  })
+
+  it('reads the default model when the agent names none, and has no readiness without either', async () => {
+    const server = await fakeServer(['deepseek-abyss'])
+    const { ctx } = await setup(server)
+    const bare = await harness(ctx).create(brandString<SessionId>('readiness-bare'))
+    await settle(50)
+    expect(ctx.modelReadiness.get(bare)).toBeUndefined()
+    ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'abyss', model: 'deepseek-abyss' }) } as never)
+    const defaulted = await harness(ctx).create(brandString<SessionId>('readiness-default'))
+    await until(() => ctx.modelReadiness.get(defaulted)?.state.kind === 'ready')
+  })
+
+  it('ignores the disposal of an agent it no longer follows', async () => {
+    const server = await fakeServer(['deepseek-abyss'])
+    const { ctx, events, createOwned } = await setup(server)
+    const handle = await createOwned('abyss', 'deepseek-abyss')
+    await until(() => ctx.modelReadiness.get(handle.agent)?.state.kind === 'ready')
+    await handle.dispose()
+    const announced = events.length
+    ctx.emit('agent/disposed', { agent: handle.agent })
+    expect(events.length).toBe(announced)
+  })
+
+  it('ignores a model selection recorded in a session no agent runs', async () => {
+    const server = await fakeServer(['deepseek-abyss'])
+    const { ctx, events } = await setup(server)
+    const session = ctx.sessions.create(brandString<SessionId>('readiness-agentless'))
+    session.append('session/title', { title: 'no agent' })
+    session.append('model/selection', { provider: 'abyss', model: 'deepseek-abyss' })
+    await settle(50)
+    expect(events).toEqual([])
+    expect(server.requests).toBe(0)
+  })
+
+  it('loads without an agent registry and follows nothing', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(ModelReadinessService, { endpoint: 'http://127.0.0.1:1/v1', routes }).await()
+    expect(ctx.modelReadiness).toBeDefined()
   })
 
   it('offers get to remote clients', async () => {

@@ -108,4 +108,29 @@ describe('probeRoute', () => {
     await probeRoute(endpoint, { provider: 'p', model: 'z' }, { ...options, apiKey: 'k' })
     expect(seen.authorization).toBe('Bearer k')
   })
+
+  it('reports the refused probe when neither the custom path nor models answers', async () => {
+    const server = createServer((_request: IncomingMessage, response: ServerResponse) => { json(404, '{}')(response) })
+    servers.push(server)
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
+    expect(await probeRoute(base, { provider: 'p', model: 'x', probe: 'model' }, options)).toEqual({ kind: 'refused', status: 404 })
+  })
+
+  it('rejects with the caller abort reason instead of reporting unreachable', async () => {
+    const { endpoint } = await serve(() => { /* never answers */ })
+    const controller = new AbortController()
+    const pending = probeRoute(endpoint, { provider: 'p', model: 'z' }, { timeoutMs: 5000, signal: controller.signal })
+    controller.abort(new Error('model changed'))
+    await expect(pending).rejects.toThrow('model changed')
+  })
+
+  it('reads only string ids from list entries and nothing from a JSON scalar', async () => {
+    const { endpoint } = await serve(json(200, '{"data":[1,null,{"name":"x"},{"id":2},{"id":"a"}]}'))
+    expect(await probeRoute(endpoint, { provider: 'p', model: 'z' }, options)).toEqual({ kind: 'mismatch', served: ['a'] })
+    const scalar = await serve(json(200, 'null'))
+    expect(await probeRoute(scalar.endpoint, { provider: 'p', model: 'z' }, options)).toEqual({ kind: 'mismatch', served: [] })
+    const numeric = await serve(json(200, '{"id":5}'))
+    expect(await probeRoute(numeric.endpoint, { provider: 'p', model: 'z' }, options)).toEqual({ kind: 'mismatch', served: [] })
+  })
 })

@@ -137,7 +137,6 @@ const VIEWER_SESSION_READ_ROLE: RemoteAccessRole<'session'> = {
     'fileReferences/list',
     'fileUploads/upload',
     'goals/get',
-    'modelReadiness/get',
     'goals/edit',
     'goals/clear',
     'goals/complete',

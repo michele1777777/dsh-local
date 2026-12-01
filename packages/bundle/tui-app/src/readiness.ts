@@ -23,7 +23,7 @@ export function readinessWarning(readiness: ModelReadiness | undefined): string 
           + `Pick it with /model or load ${readiness.provider}.`
       }
       return `⚠ The server at ${host} serves \`${served}\`, not \`${readiness.expected}\`. If it is the same model, `
-        + `add \`served: ${state.served[0] ?? '<id>'}\` to the \`${readiness.provider}\` route in ~/.dsh/cordis.patch.yml.`
+        + `add \`served: ${state.served[0] ?? '<id>'}\` to the \`${readiness.provider}\` route in ~/.dsh/cordis.patch.yml, then restart dsh.`
     }
     case 'unreachable':
       return `⚠ The server at ${host} does not answer (stopped or still starting).`

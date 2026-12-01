@@ -81,6 +81,7 @@ None; requests are unchanged.
 
 - **One server for every route** — all configured routes are probed at `endpoint`; a route served at another address is reported as whatever that one server answers.
 - **Exact ids** — a reported id must equal `served` or `model` exactly; the comparison ignores no case or spacing.
+- **Route changes need a restart** — the routes are read when the plugin starts; a `served` or `probe` added to the user patch applies after dsh restarts.
 - **A ready route is not watched** — once ready, a Session is not probed again until its model changes, so a server that unloads the model later is noticed only by the failing request.
 
 <a id="dev-note"></a>

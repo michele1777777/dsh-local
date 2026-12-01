@@ -56,7 +56,7 @@ interface Tracker {
 export default class ModelReadinessService extends TypertRemoteService {
   /** Runtime schema for {@link Config}. */
   static Config: z<Config> = z.object({
-    endpoint: z.string().required(),
+    endpoint: z.string().pattern(/^https?:\/\/[^/\s]+/u).required(),
     apiKey: z.string(),
     routes: z.array(z.object({
       provider: z.string().required(),
@@ -77,9 +77,7 @@ export default class ModelReadinessService extends TypertRemoteService {
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'modelReadiness')
     ctx.on('agent/created', ({ agent }) => {
-      const tracker: Tracker = { agent, generation: 0, readiness: undefined }
-      this.trackers.set(agent.session.id, tracker)
-      this.check(tracker)
+      this.track(agent)
       return undefined
     })
     ctx.on('session/event', (session, event) => {
@@ -87,14 +85,20 @@ export default class ModelReadinessService extends TypertRemoteService {
       const tracker = this.trackers.get(session.id)
       if (tracker !== undefined) this.check(tracker)
     })
+    // The registry announces a disposal before a same-id Agent is created, so the tracker under this id is the Agent's.
     ctx.on('agent/disposed', ({ agent }) => {
       const tracker = this.trackers.get(agent.session.id)
-      if (tracker?.agent !== agent) return
+      if (tracker === undefined) return
       this.stop(tracker)
       this.trackers.delete(agent.session.id)
     })
+    // A reload finds Agents that already exist; disposal withdraws every announced readiness so no surface keeps it.
+    for (const agent of ctx.get('agents')?.list() ?? []) this.track(agent)
     ctx.effect(() => () => {
-      for (const tracker of this.trackers.values()) this.stop(tracker)
+      for (const tracker of this.trackers.values()) {
+        this.stop(tracker)
+        this.publish(tracker, undefined)
+      }
       this.trackers.clear()
     }, 'modelReadiness.trackers')
   }
@@ -107,6 +111,13 @@ export default class ModelReadinessService extends TypertRemoteService {
   @Remote('get')
   get(agent: Agent): ModelReadiness | undefined {
     return this.trackers.get(agent.session.id)?.readiness
+  }
+
+  /** Follow one live Agent from its current selection. */
+  private track(agent: Agent): void {
+    const tracker: Tracker = { agent, generation: 0, readiness: undefined }
+    this.trackers.set(agent.session.id, tracker)
+    this.check(tracker)
   }
 
   /** Stop the pending poll and the probe in flight of one tracker. */
@@ -149,13 +160,13 @@ export default class ModelReadinessService extends TypertRemoteService {
       // probeRoute rejects only when `stop` aborted it; a newer check or the disposal owns the tracker now.
       return
     }
+    /* v8 ignore next -- `stop` aborts the probe in flight, so only a probe settling in the same tick as the abort reaches this. */
     if (generation !== tracker.generation) return
     tracker.inflight = undefined
     this.publish(tracker, this.readinessOf(route, outcome))
     if (outcome.kind === 'ready') return
-    tracker.timer = setTimeout(() => {
-      if (generation === tracker.generation) void this.probe(tracker, route, generation)
-    }, this.config.pollMs)
+    // `stop` clears this timer before any newer check, so the generation still matches when it fires.
+    tracker.timer = setTimeout(() => { void this.probe(tracker, route, generation) }, this.config.pollMs)
   }
 
   /** Readiness of `route` for one outcome, naming the configured route the server serves on a mismatch. */

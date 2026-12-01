@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ModelReadiness } from '@deepseek-ai/dsh-local-model-readiness/types'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
@@ -39,7 +39,13 @@ describe('ReadinessLine', () => {
     cleanup()
     show(readiness({ kind: 'mismatch', served: ['Qwen-Folder'] }))
     expect(screen.getByRole('status').textContent).toBe(
-      'The server at 127.0.0.1:8080 serves Qwen-Folder, not qwen3.8-next-flash. If it is the same model, add "served: Qwen-Folder" to the qwen-flash route in ~/.dsh/cordis.patch.yml.')
+      'The server at 127.0.0.1:8080 serves Qwen-Folder, not qwen3.8-next-flash. If it is the same model, add "served: Qwen-Folder" to the qwen-flash route in ~/.dsh/cordis.patch.yml, then restart dsh.')
+  })
+
+  it('says when a server answered without any model id', () => {
+    show(readiness({ kind: 'mismatch', served: [] }))
+    expect(screen.getByRole('status').textContent).toBe(
+      'The server at 127.0.0.1:8080 serves no model id, not qwen3.8-next-flash. If it is the same model, add "served: <id>" to the qwen-flash route in ~/.dsh/cordis.patch.yml, then restart dsh.')
   })
 
   it('reports an unreachable or refusing server', () => {
@@ -76,6 +82,24 @@ describe('createReadinessSource', () => {
     expect(listeners.size).toBe(0)
   })
 
+  it('asks the Host once for several subscribers and stops following after the last one leaves', async () => {
+    let reads = 0
+    let follows = 0
+    const source = createReadinessSource({
+      read: () => { reads++; return Promise.resolve({ ok: true, value: readiness({ kind: 'loading' }) }) },
+      subscribe: () => { follows++; return () => { follows-- } },
+    })
+    const first = source.subscribe(() => {})
+    const second = source.subscribe(() => {})
+    expect(reads).toBe(1)
+    first()
+    expect(follows).toBe(1)
+    second()
+    expect(follows).toBe(0)
+    second()
+    expect(follows).toBe(0)
+  })
+
   it('keeps an event that arrives before the initial read answers', async () => {
     let answer: (value: { ok: true; value: ModelReadiness }) => void = () => {}
     let push: (value: ModelReadiness | undefined) => void = () => {}
@@ -89,5 +113,21 @@ describe('createReadinessSource', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(source.getSnapshot()?.state.kind).toBe('ready')
+  })
+
+  it('keeps no readiness when the read fails or the Host refuses it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failing = createReadinessSource({ read: () => Promise.reject(new Error('offline')), subscribe: () => () => {} })
+    failing.subscribe(() => {})
+    const refused = createReadinessSource({
+      read: () => Promise.resolve({ ok: false, error: { code: 'not-found', message: 'no service' } } as never),
+      subscribe: () => () => {},
+    })
+    refused.subscribe(() => {})
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(failing.getSnapshot()).toBeUndefined()
+    expect(refused.getSnapshot()).toBeUndefined()
+    expect(warn).toHaveBeenCalledWith('[ui-model-readiness] readiness read failed:', expect.any(Error))
+    warn.mockRestore()
   })
 })

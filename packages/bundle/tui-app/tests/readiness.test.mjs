@@ -15,9 +15,9 @@ test('the warning names the route the server serves instead, or the served line 
   assert.equal(readinessWarning(readiness({ kind: 'mismatch', served: ['deepseek-abyss'] }, { servedRoute: 'abyss' })),
     '⚠ The server at 127.0.0.1:8080 serves `deepseek-abyss` (route `abyss`), not `qwen3.8-next-flash`. Pick it with /model or load qwen-flash.')
   assert.equal(readinessWarning(readiness({ kind: 'mismatch', served: ['Qwen-Folder'] })),
-    '⚠ The server at 127.0.0.1:8080 serves `Qwen-Folder`, not `qwen3.8-next-flash`. If it is the same model, add `served: Qwen-Folder` to the `qwen-flash` route in ~/.dsh/cordis.patch.yml.')
+    '⚠ The server at 127.0.0.1:8080 serves `Qwen-Folder`, not `qwen3.8-next-flash`. If it is the same model, add `served: Qwen-Folder` to the `qwen-flash` route in ~/.dsh/cordis.patch.yml, then restart dsh.')
   assert.equal(readinessWarning(readiness({ kind: 'mismatch', served: [] })),
-    '⚠ The server at 127.0.0.1:8080 serves `no model id`, not `qwen3.8-next-flash`. If it is the same model, add `served: <id>` to the `qwen-flash` route in ~/.dsh/cordis.patch.yml.')
+    '⚠ The server at 127.0.0.1:8080 serves `no model id`, not `qwen3.8-next-flash`. If it is the same model, add `served: <id>` to the `qwen-flash` route in ~/.dsh/cordis.patch.yml, then restart dsh.')
   assert.equal(readinessWarning(readiness({ kind: 'unreachable' })), '⚠ The server at 127.0.0.1:8080 does not answer (stopped or still starting).')
   assert.equal(readinessWarning(readiness({ kind: 'refused', status: 401 })), '⚠ The server at 127.0.0.1:8080 refused the model check (HTTP 401).')
   for (const state of [{ kind: 'ready' }, { kind: 'loading' }]) assert.equal(readinessWarning(readiness(state)), undefined)

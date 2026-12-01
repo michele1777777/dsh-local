@@ -35,6 +35,7 @@ function warningOf(readiness: ModelReadiness, t: ReadinessLineProps['t']): strin
       return t('unreachable', { host })
     case 'refused':
       return t('refused', { host, status: String(state.status) })
+    /* v8 ignore next 2 -- closed ProbeOutcome union */
     default:
       return assertNever(state, 'readiness state')
   }
@@ -46,9 +47,9 @@ function warningOf(readiness: ModelReadiness, t: ReadinessLineProps['t']): strin
  */
 export function ReadinessLine({ useReadiness, t }: ReadinessLineProps) {
   const readiness = useReadiness(value => value)
-  if (readiness === undefined || readiness.state.kind === 'ready') return null
+  if (readiness === undefined) return null
   const warning = warningOf(readiness, t)
-  if (warning === undefined) return <div className={css.line} role="status">{t('loading')}</div>
+  if (warning === undefined) return readiness.state.kind === 'loading' ? <div className={css.line} role="status">{t('loading')}</div> : null
   return (
     <div className={`${css.line} ${css.warning}`} role="status">
       <IconWarningOutlineRegular size={14} className={css.icon} />
