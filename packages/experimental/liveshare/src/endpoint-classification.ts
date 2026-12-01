@@ -59,6 +59,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'session/control': 'reader-session-read', // the page follows a visible Session control stream (also granted globally)
   'session/list': 'reader-session-read', // the page lists Sessions (also granted globally)
   'goals/get': 'reader-session-read', // the page reads the goal of a visible Session
+  'modelReadiness/get': 'reader-session-read', // the page reads whether the local model server serves a visible Session's model
   'goals/edit': 'reader-session-read', // the page edits the goal of a visible Session; visibility alone decides
   'goals/clear': 'reader-session-read', // the page clears the goal of a visible Session
   'goals/complete': 'reader-session-read', // the page completes the goal of a visible Session

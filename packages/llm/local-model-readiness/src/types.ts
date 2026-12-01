@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-local-model-readiness/types
  */
 
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** One route of the `local-models` row: the provider route and model a Session can choose, and how to recognize it. */
 export interface LocalRoute {

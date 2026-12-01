@@ -50,7 +50,7 @@ const GLOBAL_ACTIONS = [
 ] as const
 /** Session reads the served page's startup and render paths need; see {@link GLOBAL_ACTIONS}. */
 const SESSION_READS = [
-  'commands/list', 'fileReferences/list', 'fileUploads/upload', 'goals/get', 'goals/edit',
+  'commands/list', 'fileReferences/list', 'fileUploads/upload', 'goals/get', 'modelReadiness/get', 'goals/edit',
   'goals/clear', 'goals/complete', 'goals/create', 'goals/pause', 'goals/resume', 'job/list', 'job/follow',
   'session/attachment', 'session/control',
   'session/events', 'session/follow', 'session/list', 'session/observeEvent', 'session/observeProjections',
