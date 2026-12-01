@@ -113,6 +113,16 @@ describe('model readiness', () => {
     expect(server.requests).toBe(0)
   })
 
+  it('announces null, a JSON value, when the session moves to a route that is not local', async () => {
+    const server = await fakeServer(['deepseek-abyss'])
+    const { ctx, events, create } = await setup(server)
+    const agent = await create('abyss', 'deepseek-abyss')
+    await until(() => ctx.modelReadiness.get(agent)?.state.kind === 'ready')
+    agent.model.select({ provider: 'deepseek', model: 'deepseek-chat' })
+    await until(() => ctx.modelReadiness.get(agent) === undefined)
+    expect(events.at(-1)).toEqual({ sessionId: agent.session.id, readiness: null })
+  })
+
   it('a stale probe result is discarded after a model change', async () => {
     const server = await fakeServer(['deepseek-abyss'])
     server.delayMs = 150

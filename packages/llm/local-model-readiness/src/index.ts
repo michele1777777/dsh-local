@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { expectedId, probeRoute } from './probe.ts'
-import type { LocalRoute, ModelReadiness, ModelReadinessChanged, ProbeOutcome } from './types.ts'
+import type { LocalRoute, ModelReadiness, ProbeOutcome } from './types.ts'
 
 export type * from './types.ts'
 export { expectedId, probeRoute } from './probe.ts'
@@ -25,14 +25,6 @@ export type { ProbeOptions } from './probe.ts'
 declare module '@deepseek-ai/cordis' {
   interface Context {
     modelReadiness: ModelReadinessService
-  }
-  interface Events {
-    /**
-     * The readiness of one Session's local route changed.
-     * @mode emit
-     * @param payload - the Session id and its new readiness, undefined when its route is not local.
-     */
-    'model-readiness/changed'(payload: ModelReadinessChanged): void
   }
 }
 
@@ -185,6 +177,6 @@ export default class ModelReadinessService extends TypertRemoteService {
   private publish(tracker: Tracker, readiness: ModelReadiness | undefined): void {
     if (JSON.stringify(readiness) === JSON.stringify(tracker.readiness)) return
     tracker.readiness = readiness
-    this.ctx.emit('model-readiness/changed', { sessionId: tracker.agent.session.id, readiness })
+    this.ctx.emit('model-readiness/changed', { sessionId: tracker.agent.session.id, readiness: readiness ?? null })
   }
 }

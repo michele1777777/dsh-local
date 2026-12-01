@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Ligne de disponibilité du modèle local",
+    "description": "Indique au-dessus de la zone de saisie si le serveur de modèles local sert le modèle de la session."
+  }
+}

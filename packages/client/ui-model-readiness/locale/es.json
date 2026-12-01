@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Línea de disponibilidad del modelo local",
+    "description": "Muestra sobre el editor si el servidor de modelos local sirve el modelo de la sesión."
+  }
+}

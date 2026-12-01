@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Linha de prontidão do modelo local",
+    "description": "Mostra acima do editor se o servidor de modelos local serve o modelo da sessão."
+  }
+}

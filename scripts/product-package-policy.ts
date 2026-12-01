@@ -49,6 +49,7 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/bundle/local-web': { category: 'optional', reason: 'Web layer of the local-first distribution that a Web profile lists explicitly.' },
   'packages/client/ui-laya-pruner': { category: 'optional', reason: 'Web panel mounted by the optional local-first Web layer.' },
   'packages/client/ui-prechat': { category: 'optional', reason: 'Web editor mounted by the optional local-first Web layer.' },
+  'packages/client/ui-model-readiness': { category: 'optional', reason: 'Web readiness line mounted by the optional local-first Web layer.' },
   'packages/sdk/client': { category: 'sdk', reason: 'Published TypeScript embedding client runs in the consumer process.' },
   'packages/typert/generator': { category: 'build', reason: 'Build-time generation of type metadata.' },
   'packages/test-support/agent-loop-testkit': { category: 'test', reason: 'Published agent-loop test harness.' },

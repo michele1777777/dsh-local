@@ -53,6 +53,17 @@ export interface ModelReadiness {
 export interface ModelReadinessChanged {
   /** Session whose readiness changed. */
   sessionId: SessionId
-  /** The new readiness; undefined when the Session's route is not a configured local route. */
-  readiness: ModelReadiness | undefined
+  /** The new readiness; null when the Session's route is not a configured local route (forwarded events carry JSON only). */
+  readiness: ModelReadiness | null
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * The readiness of one Session's local route changed.
+     * @mode emit
+     * @param payload - the Session id and its new readiness, null when its route is not local.
+     */
+    'model-readiness/changed'(payload: ModelReadinessChanged): void
+  }
 }

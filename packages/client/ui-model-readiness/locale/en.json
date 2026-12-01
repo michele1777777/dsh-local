@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Local model readiness line",
+    "description": "Show above the composer whether the local model server serves the session's model."
+  }
+}

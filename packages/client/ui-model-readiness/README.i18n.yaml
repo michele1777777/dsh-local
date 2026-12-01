@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-model-readiness/README.md
+/:
+  en: d34dccd0026724b2
+  zh: 1147f4dc446a75de
+/deepseek-ai-dsh-client-ui-model-readiness:
+  en: ac1d7298322eb7f1
+  zh: e5b7d22c00f7da34
+/deepseek-ai-dsh-client-ui-model-readiness/summary:
+  en: 0ac4597e070ee7c7
+  zh: 137d4d3d7ab24629
+/deepseek-ai-dsh-client-ui-model-readiness/table-of-contents:
+  en: f19b6a185996c1c2
+  zh: 50cd6a8dbe9babad
+/deepseek-ai-dsh-client-ui-model-readiness/use:
+  en: e32082e1c115c965
+  zh: bbb5ee9b8d031d4a
+/deepseek-ai-dsh-client-ui-model-readiness/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-model-readiness/model-experience/no-model-visible-change:
+  en: c63aff5e0ca113b0
+  zh: c4cbfae13ba86ebd
+/deepseek-ai-dsh-client-ui-model-readiness/model-experience/no-model-visible-change/what-the-model-sees:
+  en: 96fd6e2a71aad9db
+  zh: cc6da4567764c837
+/deepseek-ai-dsh-client-ui-model-readiness/model-experience/no-model-visible-change/token-effect:
+  en: d444235e5198287f
+  zh: 7af90b02ff879158
+/deepseek-ai-dsh-client-ui-model-readiness/model-experience/no-model-visible-change/kv-cache-effect:
+  en: ce62d508d4cfb14b
+  zh: e05d1379c783dbcb
+/deepseek-ai-dsh-client-ui-model-readiness/known-limitations-and-deferred-work:
+  en: 6bb3a5891b1f36b6
+  zh: ad065debfbbc9706
+/deepseek-ai-dsh-client-ui-model-readiness/known-limitations-and-deferred-work/dev-note:
+  en: 45ec51258109208a
+  zh: 3e3c2234ac41256d

@@ -3250,7 +3250,7 @@ export type Config = Readonly<Record<string, never>>
 
 ## `@deepseek-ai/dsh-local-model-readiness`
 
-- `source`: [`packages/llm/local-model-readiness/src/index.ts:40`](../packages/llm/local-model-readiness/src/index.ts)
+- `source`: [`packages/llm/local-model-readiness/src/index.ts:32`](../packages/llm/local-model-readiness/src/index.ts)
 
 ```ts config-catalog
 /** Plugin configuration. */
@@ -6093,7 +6093,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tui-app`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `sessionController` · `sessionQuery` · `sessionProjections` · `sessions`
-- `source`: [`packages/bundle/tui-app/src/index.ts:60`](../packages/bundle/tui-app/src/index.ts)
+- `source`: [`packages/bundle/tui-app/src/index.ts:61`](../packages/bundle/tui-app/src/index.ts)
 
 ```ts config-catalog
 /** Startup request for the terminal chat, normally supplied by `tui-startup`. */
@@ -6579,6 +6579,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-laya-pruner` | — | [`packages/client/ui-laya-pruner/src/index.ts`](../packages/client/ui-laya-pruner/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-model-readiness` | — | [`packages/client/ui-model-readiness/src/index.ts`](../packages/client/ui-model-readiness/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-permission-presets` | — | [`packages/client/ui-permission-presets/src/index.ts`](../packages/client/ui-permission-presets/src/index.ts) |

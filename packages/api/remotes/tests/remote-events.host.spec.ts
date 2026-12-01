@@ -172,6 +172,7 @@ describe('Remote event Host source', () => {
       ['api-session/error', ['s-error', 'boom'], 's-error'],
       ['api-session/removed', ['s-removed'], 's-removed'],
       ['api-session/status', ['s-status', true], 's-status'],
+      ['model-readiness/changed', [{ sessionId: 's-readiness', readiness: null }], 's-readiness'],
     ]
     for (const [event, args, sessionId] of cases) {
       emitRaw(ctx, event, args)

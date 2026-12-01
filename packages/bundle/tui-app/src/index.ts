@@ -272,7 +272,7 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
     store.update((state) => { state.reviewingApprovals = Math.max(0, (state.reviewingApprovals ?? 0) + (reviewing ? 1 : -1)) })
   })
   ctx.on('model-readiness/changed', ({ sessionId, readiness }) => {
-    if (sessionId === current?.session.id) store.update((state) => { state.modelReadiness = readiness })
+    if (sessionId === current?.session.id) store.update((state) => { state.modelReadiness = readiness ?? undefined })
   })
   ctx.on('session/event', (session, event) => {
     const own = session === current?.session

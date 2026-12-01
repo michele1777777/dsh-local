@@ -30,6 +30,8 @@
     "paths": {
       "@deepseek-ai/dsh-client-ui-prechat": ["./packages/client/ui-prechat/src"],
       "@deepseek-ai/dsh-client-ui-prechat/*": ["./packages/client/ui-prechat/src/*"],
+      "@deepseek-ai/dsh-client-ui-model-readiness": ["./packages/client/ui-model-readiness/src"],
+      "@deepseek-ai/dsh-client-ui-model-readiness/*": ["./packages/client/ui-model-readiness/src/*"],
       "@deepseek-ai/dsh-prechat": ["./packages/context/prechat/src"],
       "@deepseek-ai/dsh-prechat/*": ["./packages/context/prechat/src/*"],
       "@deepseek-ai/dsh-desktop-publisher/*": ["./apps/desktop-publisher/src/*"],

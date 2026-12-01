@@ -14,7 +14,7 @@ describe('dsh-local-web bundle', () => {
     const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
     const rows = patches.flatMap(patch => patch.insert ?? [])
     expect(patches.every(patch => patch.id === undefined)).toBe(true)
-    expect(rows.map(entry => entry.id)).toEqual(['ui-laya-pruner', 'ui-prechat', 'smart-approval'])
+    expect(rows.map(entry => entry.id)).toEqual(['ui-laya-pruner', 'ui-prechat', 'ui-model-readiness', 'smart-approval'])
     expect(rows.map(entry => entry.name).sort()).toEqual(Object.keys(manifest.dependencies).sort())
     expect(rows.find(entry => entry.id === 'smart-approval')?.config).toMatchObject({ humanOnlyTools: ['run_code'] })
   })

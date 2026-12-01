@@ -7,6 +7,9 @@
     # The /prechat editor and the imported-message rows.
     - id: ui-prechat
       name: '@deepseek-ai/dsh-client-ui-prechat'
+    # Above the composer: "Loading model…" until the local model server serves the session's model, or why it does not.
+    - id: ui-model-readiness
+      name: '@deepseek-ai/dsh-client-ui-model-readiness'
 
     # The Smart permission preset: sessions stay manual until explicitly switched.
     - id: smart-approval
