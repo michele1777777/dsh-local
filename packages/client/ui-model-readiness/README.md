@@ -23,7 +23,7 @@ Use this package in the local-first Web layer to show the readiness of a Session
 <a id="use"></a>
 ## Use
 
-`@deepseek-ai/dsh-local-web` mounts the plugin, and it registers the `conversation.input.dock` entry `model-readiness`. The Host side comes from `@deepseek-ai/dsh-local-base`; without it the line stays empty. The warning names the configured route that the server serves, or the `served:` line to add to the user patch when no route matches.
+`@deepseek-ai/dsh-local-web` mounts the plugin. It mounts the `modelReadiness` Remote of `@deepseek-ai/dsh-local-model-readiness` itself, so profiles without the local-first layers never load it, and registers the `conversation.input.dock` entry `model-readiness`. The Host side comes from `@deepseek-ai/dsh-local-base`. The warning names the configured route that the server serves, or the `served:` line to add to the user patch when no route matches.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -32,7 +32,7 @@ Use this package in the local-first Web layer to show the readiness of a Session
 
 #### What the model sees
 
-Nothing. The line renders the forwarded `model-readiness/changed` payload in the browser and sends nothing to the Host.
+Nothing. The line reads `modelReadiness.get` and renders the forwarded `model-readiness/changed` payload in the browser; nothing reaches a model request.
 
 #### Token effect
 

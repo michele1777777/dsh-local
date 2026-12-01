@@ -11,6 +11,8 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ModelReadiness, ModelReadinessChanged } from '@deepseek-ai/dsh-local-model-readiness/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
+import contribution from '@deepseek-ai/dsh-local-model-readiness/remote'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
@@ -36,17 +38,24 @@ async function bench() {
       return () => { this.listeners.delete(listener) }
     }
     emit(event: ModelReadinessChanged): void { for (const listener of this.listeners) listener(event) }
+    /** Mounting the generated contribution provides the namespace service, as the real Client Remote does. */
+    async $mount(contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
+      mounted.push(contribution)
+      ctx.provide('remote.modelReadiness', {
+        get: (sessionId: SessionId) => { reads.push(sessionId); return Promise.resolve({ ok: true, value: readiness('loading') }) },
+      } as never)
+      return async () => { unmounted++ }
+    }
   }
+  const mounted: TypertRemoteContribution[] = []
+  let unmounted = 0
   const remote = new RemoteService(ctx)
-  ctx.provide('remote.modelReadiness', {
-    get: (sessionId: SessionId) => { reads.push(sessionId); return Promise.resolve({ ok: true, value: readiness('loading') }) },
-  } as never)
   await ctx.plugin(SlotRegistry).await()
   ctx.slots.register({ name: 'root', children: { 'conversation.input.dock': { kind: 'list', scope: 'session' } } } as never, (() => null) as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
-  return { ctx, fiber, remote, reads }
+  return { ctx, fiber, remote, reads, mounted, unmounted: () => unmounted }
 }
 
 describe('ui-model-readiness browser plugin', () => {
@@ -72,9 +81,16 @@ describe('ui-model-readiness browser plugin', () => {
     expect(remote.listeners.size).toBe(0)
   })
 
-  it('withdraws the dock entry with its fiber', async () => {
-    const { ctx, fiber } = await bench()
+  it('mounts its own readiness Remote, so profiles without the local layers never load it', async () => {
+    const { mounted } = await bench()
+    expect(mounted).toEqual([contribution])
+    expect(inject).toEqual(['slots', 'locale', 'remote'])
+  })
+
+  it('withdraws the dock entry and its Remote with its fiber', async () => {
+    const { ctx, fiber, unmounted } = await bench()
     await fiber.dispose()
+    expect(unmounted()).toBe(1)
     expect(ctx.slots.entries('conversation.input.dock').some(candidate => candidate.options.id === 'model-readiness')).toBe(false)
   })
 

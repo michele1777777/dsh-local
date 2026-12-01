@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="use"></a>
 ## 使用
 
-`@deepseek-ai/dsh-local-web` 挂载此插件,它注册 `conversation.input.dock` 条目 `model-readiness`。Host 端来自 `@deepseek-ai/dsh-local-base`;没有它时该行保持为空。警告会指出服务器正在提供的已配置路由;若没有匹配的路由,则给出需要添加到用户补丁中的 `served:` 行。
+`@deepseek-ai/dsh-local-web` 挂载此插件。它自行挂载 `@deepseek-ai/dsh-local-model-readiness` 的 `modelReadiness` Remote,因此没有本地优先层的配置文件永远不会加载它;它还注册 `conversation.input.dock` 条目 `model-readiness`。Host 端来自 `@deepseek-ai/dsh-local-base`。警告会指出服务器正在提供的已配置路由;若没有匹配的路由,则给出需要添加到用户补丁中的 `served:` 行。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -32,7 +32,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-无。该行在浏览器中渲染转发的 `model-readiness/changed` 负载,不向 Host 发送任何内容。
+无。该行读取 `modelReadiness.get`,并在浏览器中渲染转发的 `model-readiness/changed` 负载;任何内容都不会进入模型请求。
 
 #### Token 影响
 
