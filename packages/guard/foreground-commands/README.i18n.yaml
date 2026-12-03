@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/guard/foreground-commands/README.md
+/:
+  en: 27dcea3c17182cd6
+  zh: f46b757beea5bad8
+/deepseek-ai-dsh-foreground-commands:
+  en: 339c2724a2422123
+  zh: 41711aa74077c579
+/deepseek-ai-dsh-foreground-commands/summary:
+  en: cecd35da1a0475da
+  zh: 76ec8c8be7ea7209
+/deepseek-ai-dsh-foreground-commands/table-of-contents:
+  en: 0a722f58412cc34d
+  zh: a8c783a184e543d0
+/deepseek-ai-dsh-foreground-commands/use:
+  en: 44b8d2e484552a8c
+  zh: 8a9006a36aa2c70d
+/deepseek-ai-dsh-foreground-commands/configure-the-commands:
+  en: dea947e4563ac082
+  zh: 9190eebfecd99c49
+/deepseek-ai-dsh-foreground-commands/behavior:
+  en: 19d64d9d2db8b008
+  zh: 48c3fdeef21d42f6
+/deepseek-ai-dsh-foreground-commands/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-foreground-commands/model-experience/background-start-refused:
+  en: b4142ad0d302d8eb
+  zh: a0699e480177d406
+/deepseek-ai-dsh-foreground-commands/model-experience/background-start-refused/what-the-model-sees:
+  en: 5e0c839edc8b11ab
+  zh: 317f83556c53d80e
+/deepseek-ai-dsh-foreground-commands/model-experience/background-start-refused/token-effect:
+  en: aa32a08f3761e6dd
+  zh: a56d17f13ba935db
+/deepseek-ai-dsh-foreground-commands/model-experience/background-start-refused/kv-cache-effect:
+  en: 850ace59ce92357b
+  zh: a0aadb0eed6430a2
+/deepseek-ai-dsh-foreground-commands/known-limitations-and-deferred-work:
+  en: 9e1f32721e2d8668
+  zh: 061bd8396e14a97c
+/deepseek-ai-dsh-foreground-commands/known-limitations-and-deferred-work/dev-note:
+  en: 45ec51258109208a
+  zh: e9fba501d1a931b5

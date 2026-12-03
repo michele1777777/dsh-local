@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Comandos en primer plano",
+    "description": "Rechaza el inicio en segundo plano de un comando de la lista e indica al modelo que lo ejecute en primer plano."
+  }
+}

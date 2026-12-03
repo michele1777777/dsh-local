@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Commands kept in the foreground",
+    "description": "Refuse a background start of a listed command and tell the model to run it in the foreground."
+  }
+}

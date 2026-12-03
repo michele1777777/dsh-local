@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Commandes au premier plan",
+    "description": "Refuse le lancement en arrière-plan d'une commande listée et indique au modèle de l'exécuter au premier plan."
+  }
+}

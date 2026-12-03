@@ -2114,6 +2114,27 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-file-reference-local -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-foreground-commands -->
+<a id="deepseek-aidsh-foreground-commands"></a>
+
+## `@deepseek-ai/dsh-foreground-commands`
+
+- `source`: [`packages/guard/foreground-commands/src/index.ts:23`](../packages/guard/foreground-commands/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /**
+   * Commands that never start in the background. An entry is the start of a command, one or more words, such as
+   * `studio play` or `studio`: it matches where a command of the shell line starts (at the beginning, or after `;`,
+   * `&&`, `||`, `|`, `(` or a newline), also behind variable assignments, `env`, `exec`, `command`, `nohup`, `time`,
+   * `timeout <duration>` and a directory path. An empty list keeps nothing in the foreground.
+   */
+  commands: string[]
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-foreground-commands -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-forge-gitlab -->
 <a id="deepseek-aidsh-forge-gitlab"></a>
 

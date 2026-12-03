@@ -631,6 +631,7 @@
     { "path": "./packages/spill/spill-policy" },
     { "path": "./packages/guard/timeout-policy" },
     { "path": "./packages/guard/request-hold" },
+    { "path": "./packages/guard/foreground-commands" },
     { "path": "./packages/llm/local-model-readiness" },
     { "path": "./packages/test-support/agent-loop-testkit" },
     { "path": "./packages/test-support/tool-testkit" },

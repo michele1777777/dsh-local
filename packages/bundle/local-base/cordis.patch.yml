@@ -44,6 +44,22 @@
       config:
         files: []
 
+# Commands that never start in the background: a model call that asks for a background start of one is refused with
+# the way to run it in the foreground. In the foreground the call waits until the command ends, the user writes a
+# message (the command moves to the background then), or the timeout passes. Use it for commands that wait for the
+# user or unload the model that runs the agent. An entry is the start of a command (`studio play`, or `studio` for
+# every command of that program); list them in the user patch:
+#
+#   - id: foreground-commands
+#     config:
+#       commands:
+#         - studio
+- insert:
+    - id: foreground-commands
+      name: '@deepseek-ai/dsh-foreground-commands'
+      config:
+        commands: []
+
 # A Session on a local route is ready only while the model server reports that route's model: the server at
 # DSH_LOCAL_LLM_URL is asked `GET <probe>` (default `models`) when the Session opens, on every model change, and again
 # while the answer differs. The TUI status line and the line above the Web composer say "Loading model…" until then,

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Befehle im Vordergrund",
+    "description": "Lehnt den Hintergrundstart eines gelisteten Befehls ab und weist das Modell an, ihn im Vordergrund auszuführen."
+  }
+}
