@@ -13,11 +13,13 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import { z as zod } from 'zod'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-fs'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-working-directory'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -29,8 +31,8 @@ declare module '@deepseek-ai/dsh-llm' {
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'context-files'
 
-/** Services the plugin reads: agents for the pre-step hook, the working directory to resolve paths. */
-export const inject = ['agents', 'workingDirectory']
+/** Services the plugin reads: agents for the pre-step hook, projections for its copy, the working directory for paths. */
+export const inject = ['agents', 'sessionProjections', 'workingDirectory']
 
 /** Plugin configuration. */
 export interface Config {
@@ -106,14 +108,14 @@ export function render(files: readonly ContextFile[]): string {
   ].join('\n')
 }
 
-/** The plugin's latest message still visible in the session's history, if any. */
-function visibleCopy(agent: Agent): UserMessage | undefined {
-  for (const seq of agent.session.surface.nodes.toReversed()) {
-    const event = agent.session.eventAt(seq)
-    if (event?.type === 'user/message' && event.data.source.kind === name) return event.data
-  }
-  return undefined
-}
+/**
+ * The plugin's latest copy while it is in the Session's visible history: its seq and text, or null once a replacement
+ * (compaction) covered it or before the first one.
+ */
+const copyStateSchema = zod.object({
+  seq: zod.number(),
+  text: zod.string(),
+}).nullable()
 
 /** The text of a message, block by block. */
 function textOf(message: UserMessage): string {
@@ -121,15 +123,32 @@ function textOf(message: UserMessage): string {
 }
 
 /**
- * Register the pre-step listener for the lifetime of `ctx`.
+ * Register the copy projection and the pre-step listener for the lifetime of `ctx`.
  * @param ctx - plugin context; the listener is disposed with it.
  * @param config - the files, the markers of the workspaces that get them, and the byte limit.
+ * @returns when the projection is ready.
  */
-export function apply(ctx: Context, config: Config): void {
+export async function apply(ctx: Context, config: Config): Promise<void> {
   const files = config.files
   const onlyIn = config.onlyIn ?? []
   const maxBytes = config.maxBytes ?? 32768
   if (files.length === 0) return
+
+  const projectionReady = ctx.sessionProjections.register({
+    key: 'contextFiles',
+    stateVersion: 1,
+    stateSchema: copyStateSchema,
+    init: () => null,
+    apply: (state, event) => {
+      if (event.type === 'user/message' && event.data.source.kind === name) {
+        return { seq: event.seq, text: textOf(event.data) }
+      }
+      if (state === null || !('surfaceOp' in event)) return state
+      const op = event.surfaceOp
+      if (typeof op === 'object' && op.startSeq <= state.seq && state.seq <= op.endSeq) return null
+      return state
+    },
+  })
 
   /** Read the configured files that exist in the agent's working directory, when it is a marked workspace. */
   const read = async (agent: Agent, signal: AbortSignal): Promise<ContextFile[]> => {
@@ -170,16 +189,18 @@ export function apply(ctx: Context, config: Config): void {
   }
 
   ctx.on('agent/pre-step', async ({ agent, step, signal }, next): Promise<PreStepDecision> => {
+    const copies = await projectionReady
+    ctx.fiber.assertActive()
     const decision = await next()
     // An empty first entry owns a no-step turn: nothing is sent, so nothing is added.
     if (decision.kind === 'reject' || signal.aborted || (step === 1 && decision.messages.length === 0)) return decision
-    const visible = visibleCopy(agent)
+    const visible = copies.stateOf(agent.session)
     // A visible copy is refreshed only at the start of a turn.
-    if (visible !== undefined && step !== 1) return decision
+    if (visible !== null && step !== 1) return decision
     const found = await read(agent, signal)
     if (found.length === 0) return decision
     const text = render(found)
-    if (visible !== undefined && textOf(visible) === text) return decision
+    if (visible !== null && visible.text === text) return decision
     return {
       ...decision,
       messages: [
@@ -191,4 +212,5 @@ export function apply(ctx: Context, config: Config): void {
       ],
     }
   })
+  await projectionReady
 }

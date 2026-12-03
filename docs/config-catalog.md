@@ -1094,8 +1094,8 @@ export interface ToolResultPruneConfig {
 
 ## `@deepseek-ai/dsh-context-files`
 
-- `inject`: `agents` · `workingDirectory`
-- `source`: [`packages/context/context-files/src/index.ts:36`](../packages/context/context-files/src/index.ts)
+- `inject`: `agents` · `sessionProjections` · `workingDirectory`
+- `source`: [`packages/context/context-files/src/index.ts:38`](../packages/context/context-files/src/index.ts)
 
 ```ts config-catalog
 /** Plugin configuration. */
