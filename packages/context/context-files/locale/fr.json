@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Fichiers gardés en contexte",
+    "description": "Ajoute les fichiers listés de l'espace de travail au contexte du modèle au début de la session et de nouveau après chaque compaction."
+  }
+}

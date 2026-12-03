@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Dateien im Kontext",
+    "description": "Fügt gelistete Arbeitsbereichsdateien beim Sitzungsstart und nach jeder Komprimierung erneut in den Kontext des Modells ein."
+  }
+}

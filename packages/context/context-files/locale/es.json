@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Archivos en el contexto",
+    "description": "Añade los archivos del espacio de trabajo indicados al contexto del modelo al iniciar la sesión y de nuevo tras cada compactación."
+  }
+}

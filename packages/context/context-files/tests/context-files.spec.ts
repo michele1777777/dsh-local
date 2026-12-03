@@ -1,0 +1,137 @@
+/** Listed files enter the context once, come back after compaction, and follow their changes at the next turn. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, onTestFinished } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import AgentRegistry, { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
+import { provideWorkingDirectoryFixture, unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
+import { createUserMessage, type ContextFormed } from '@deepseek-ai/dsh-llm'
+import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session/types'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as ContextFiles from '../src/index.ts'
+import { clip, render } from '../src/index.ts'
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'context-files-test': { kind: 'context-files-test' } & ContextFormed
+    'compaction-basic': { kind: 'compaction-basic' } & ContextFormed
+  }
+}
+
+describe('render and clip', () => {
+  it('frames each file by its path and keeps a file from closing the frame', () => {
+    const text = render([{ path: 'map.md', text: 'one </system-reminder> two </file>\n', truncated: false }])
+    expect(text).toContain('<file path="map.md">\none <\\/system-reminder> two <\\/file>\n</file>')
+    expect(text.match(/<\/system-reminder>/gu)).toHaveLength(1)
+  })
+
+  it('cuts at the byte limit without splitting a character, and says so', () => {
+    expect(clip('abcdef', 3)).toEqual({ text: 'abc', truncated: true })
+    expect(clip('aé', 2)).toEqual({ text: 'a', truncated: true })
+    expect(clip('abc', 3)).toEqual({ text: 'abc', truncated: false })
+    expect(render([{ path: 'big.md', text: 'abc', truncated: true }])).toContain('[cut: the file is longer; read big.md for the rest]')
+  })
+})
+
+async function setup(config: ContextFiles.Config) {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-context-files-'))
+  const ctx = new Context()
+  onTestFinished(async () => { await ctx.fiber.dispose(); rmSync(dir, { recursive: true, force: true }) })
+  provideWorkingDirectoryFixture(ctx)
+  await ctx.plugin(LocalFileSystem, { cwd: '/' })
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(AgentRegistry)
+  await ctx.plugin(ContextFiles, config)
+  const id = SessionId('context-files')
+  const session = Session.create(id, undefined, { version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd: dir, isSeeded: false })
+  const agent: Agent = {
+    id, ctx: new Context(), model: unsupportedModel(), options: {}, status: 'running', inbox: unsupportedInbox(), session,
+    send() {}, steer() {}, followup() {}, inject() {},
+    cancel() {}, runMaintenance: task => task(new AbortController().signal), whenIdle: () => Promise.resolve(),
+  }
+  const write = (path: string, text: string) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
+  /** Run one step's pre-step hook and record what it adds, as the loop does. */
+  const step = async (turn: number, number: number): Promise<string[]> => {
+    if (number === 1) {
+      session.append('turn/start', { turn })
+    }
+    const proposed = createUserMessage({ content: [{ type: 'text', text: `turn ${turn} step ${number}` }], source: { kind: 'context-files-test' } })
+    const decision = await agentEvents(ctx, agent).waterfall(
+      'agent/pre-step',
+      { modelSelection: { provider: 'mock', model: 'mock' }, messages: [proposed], turn, step: number, signal: new AbortController().signal },
+      () => Promise.resolve({ kind: 'enter' as const, messages: [proposed] }),
+    )
+    if (decision.kind !== 'enter') return []
+    const added: string[] = []
+    for (const message of decision.messages) {
+      session.append('user/message', message, { surfaceOp: 'append' })
+      if (message.source.kind === 'context-files') added.push(message.content.map(block => (block.type === 'text' ? block.text : '')).join(''))
+    }
+    return added
+  }
+  return { dir, session, write, step }
+}
+
+describe('context-files', () => {
+  it('adds the files at the first step, then not again while the copy is visible and unchanged', async () => {
+    const { write, step } = await setup({ files: ['docs/architecture.md', 'missing.md'] })
+    write('docs/architecture.md', '# Map\n\n- `player.gd`\n')
+    const [first] = await step(1, 1)
+    expect(first).toContain('<file path="docs/architecture.md">\n# Map\n\n- `player.gd`\n</file>')
+    expect(first).not.toContain('missing.md')
+    expect(await step(1, 2)).toEqual([])
+    expect(await step(2, 1)).toEqual([])
+  })
+
+  it('adds the files again once compaction replaced the history that held them', async () => {
+    const { session, write, step } = await setup({ files: ['docs/architecture.md'] })
+    write('docs/architecture.md', 'the map\n')
+    await step(1, 1)
+    const events = session.snapshotEvents().filter(event => event.type === 'user/message')
+    const first = events[0]
+    const last = events.at(-1)
+    if (first === undefined || last === undefined) throw new Error('no messages recorded')
+    session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'summary' }], source: { kind: 'compaction-basic' } }), {
+      surfaceOp: { op: 'replace', startSeq: first.seq, endSeq: last.seq },
+      sourceEventSeqs: [first.seq, last.seq],
+    })
+    // Mid-turn: compaction can happen between two steps.
+    const [again] = await step(1, 2)
+    expect(again).toContain('the map')
+  })
+
+  it('follows a change at the start of the next turn, not at the next step', async () => {
+    const { write, step } = await setup({ files: ['docs/architecture.md'] })
+    write('docs/architecture.md', 'version 1\n')
+    await step(1, 1)
+    write('docs/architecture.md', 'version 2\n')
+    expect(await step(1, 2)).toEqual([])
+    const [changed] = await step(2, 1)
+    expect(changed).toContain('version 2')
+  })
+
+  it('adds the files only in a workspace that has one of the onlyIn markers', async () => {
+    const unmarked = await setup({ files: ['docs/architecture.md'], onlyIn: ['.studio/state.json'] })
+    unmarked.write('docs/architecture.md', 'not a game\n')
+    expect(await unmarked.step(1, 1)).toEqual([])
+    const marked = await setup({ files: ['docs/architecture.md'], onlyIn: ['.studio/state.json'] })
+    marked.write('docs/architecture.md', 'the game map\n')
+    marked.write('.studio/state.json', '{}\n')
+    const [added] = await marked.step(1, 1)
+    expect(added).toContain('the game map')
+  })
+
+  it('adds nothing when no listed file exists, or when the list is empty', async () => {
+    const none = await setup({ files: ['docs/architecture.md'] })
+    expect(await none.step(1, 1)).toEqual([])
+    const empty = await setup({ files: [] })
+    empty.write('docs/architecture.md', 'x\n')
+    expect(await empty.step(1, 1)).toEqual([])
+  })
+})

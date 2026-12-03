@@ -1091,6 +1091,35 @@ export interface ToolResultPruneConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-compaction-tool-result-pruner -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-context-files -->
+<a id="deepseek-aidsh-context-files"></a>
+
+## `@deepseek-ai/dsh-context-files`
+
+- `inject`: `agents` · `workingDirectory`
+- `source`: [`packages/context/context-files/src/index.ts:36`](../packages/context/context-files/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /**
+   * Files kept in the model's context, relative to the session's working directory or absolute, such as
+   * `docs/architecture.md`. A file that does not exist in a workspace is left out there. An empty list
+   * adds nothing.
+   */
+  files: string[]
+  /**
+   * Paths that mark the workspaces where the files are added, such as `.studio/state.json`: when the list is not empty,
+   * a workspace with none of them gets nothing, even when it has a listed file. Relative to the session's working
+   * directory or absolute. An empty list adds the files in every workspace that has them.
+   */
+  onlyIn?: string[]
+  /** Most bytes of one file that enter the context; a longer file is cut there, with a note. Defaults to 32768. */
+  maxBytes?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-context-files -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cordis-host-runner -->
 <a id="deepseek-aidsh-cordis-host-runner"></a>
 

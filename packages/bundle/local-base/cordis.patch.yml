@@ -60,6 +60,24 @@
       config:
         commands: []
 
+# Workspace files the model always sees, such as the map of a project's code: added when a session starts, and again
+# after compaction took them out of the history (the model does not know when that happened). A path is read in the
+# Session's working directory, so one list serves every project that has the file; `onlyIn` limits them to the
+# workspaces that have one of its marker paths. List them in the user patch:
+#
+#   - id: context-files
+#     config:
+#       files:
+#         - docs/architecture.md
+#       onlyIn:
+#         - .studio/state.json
+- insert:
+    - id: context-files
+      name: '@deepseek-ai/dsh-context-files'
+      config:
+        files: []
+        onlyIn: []
+
 # A Session on a local route is ready only while the model server reports that route's model: the server at
 # DSH_LOCAL_LLM_URL is asked `GET <probe>` (default `models`) when the Session opens, on every model change, and again
 # while the answer differs. The TUI status line and the line above the Web composer say "Loading model…" until then,

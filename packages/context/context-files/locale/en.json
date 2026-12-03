@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Files kept in context",
+    "description": "Add listed workspace files to the model's context at session start and again after compaction."
+  }
+}

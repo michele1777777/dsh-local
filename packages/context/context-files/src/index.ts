@@ -1,0 +1,195 @@
+/**
+ * Keep listed workspace files in the model's context. A file such as a project's architecture map is
+ * added as durable context at the start of a session, and again whenever it is no longer visible:
+ * after compaction replaced the history with a summary, or after the history that held it was
+ * dropped. The model does not know when it lost its context, so a rule asking it to read the file
+ * again cannot work; this plugin puts the file back instead.
+ *
+ * A file that changed while its copy is still visible is added again at the start of the next turn,
+ * not at every step: the model that changed it already knows the change.
+ *
+ * @module @deepseek-ai/dsh-context-files
+ */
+
+import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-fs'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import type { UserMessage } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-working-directory'
+
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'context-files': { kind: 'context-files' } & ContextFormed
+  }
+}
+
+/** Cordis plugin name used by loader diagnostics. */
+export const name = 'context-files'
+
+/** Services the plugin reads: agents for the pre-step hook, the working directory to resolve paths. */
+export const inject = ['agents', 'workingDirectory']
+
+/** Plugin configuration. */
+export interface Config {
+  /**
+   * Files kept in the model's context, relative to the session's working directory or absolute, such as
+   * `docs/architecture.md`. A file that does not exist in a workspace is left out there. An empty list
+   * adds nothing.
+   */
+  files: string[]
+  /**
+   * Paths that mark the workspaces where the files are added, such as `.studio/state.json`: when the list is not empty,
+   * a workspace with none of them gets nothing, even when it has a listed file. Relative to the session's working
+   * directory or absolute. An empty list adds the files in every workspace that has them.
+   */
+  onlyIn?: string[]
+  /** Most bytes of one file that enter the context; a longer file is cut there, with a note. Defaults to 32768. */
+  maxBytes?: number
+}
+
+/** Runtime schema for {@link Config}. */
+export const Config: z<Config> = z.object({
+  files: z.array(z.string().min(1)).default([]),
+  onlyIn: z.array(z.string().min(1)).default([]),
+  maxBytes: z.natural().default(32768),
+})
+
+/** One file as it enters the context. */
+export interface ContextFile {
+  /** The path as configured. */
+  path: string
+  /** Its text, cut at the byte limit. */
+  text: string
+  /** Whether the text was cut. */
+  truncated: boolean
+}
+
+/**
+ * Cut a text at a byte limit without splitting a character.
+ * @param text - the text.
+ * @param maxBytes - most bytes kept.
+ * @returns the text, and whether it was cut.
+ */
+export function clip(text: string, maxBytes: number): { text: string; truncated: boolean } {
+  const bytes = Buffer.from(text, 'utf8')
+  if (bytes.length <= maxBytes) return { text, truncated: false }
+  // A partial character at the cut decodes to U+FFFD: drop it.
+  return { text: bytes.subarray(0, maxBytes).toString('utf8').replace(/�$/u, ''), truncated: true }
+}
+
+/** Keep a file's text from closing the frame it is shown in. */
+function escapeFrame(text: string): string {
+  return text.replaceAll('</system-reminder', '<\\/system-reminder').replaceAll('</file', '<\\/file')
+}
+
+/**
+ * The model-facing text for the files.
+ * @param files - the files, in configured order.
+ * @returns the reminder that carries them.
+ */
+export function render(files: readonly ContextFile[]): string {
+  const blocks = files.map(file => [
+    `<file path="${file.path.replaceAll('"', '&quot;')}">`,
+    escapeFrame(file.text).trimEnd(),
+    ...file.truncated ? [`[cut: the file is longer; read ${file.path} for the rest]`] : [],
+    '</file>',
+  ].join('\n'))
+  return [
+    '<system-reminder>',
+    'Project files kept in your context. They are added again after the conversation is compacted; the file on disk is the latest version.',
+    '',
+    ...blocks,
+    '</system-reminder>',
+  ].join('\n')
+}
+
+/** The plugin's latest message still visible in the session's history, if any. */
+function visibleCopy(agent: Agent): UserMessage | undefined {
+  for (const seq of agent.session.surface.nodes.toReversed()) {
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
+    const event = agent.session.eventAt(seq)
+    if (event?.type === 'user/message' && event.data.source.kind === name) return event.data
+  }
+  return undefined
+}
+
+/** The text of a message, block by block. */
+function textOf(message: UserMessage): string {
+  return message.content.map(block => (block.type === 'text' ? block.text : '')).join('')
+}
+
+/**
+ * Register the pre-step listener for the lifetime of `ctx`.
+ * @param ctx - plugin context; the listener is disposed with it.
+ * @param config - the files, the markers of the workspaces that get them, and the byte limit.
+ */
+export function apply(ctx: Context, config: Config): void {
+  const files = config.files
+  const onlyIn = config.onlyIn ?? []
+  const maxBytes = config.maxBytes ?? 32768
+  if (files.length === 0) return
+
+  /** Read the configured files that exist in the agent's working directory, when it is a marked workspace. */
+  const read = async (agent: Agent, signal: AbortSignal): Promise<ContextFile[]> => {
+    const fileSystem = ctx.get('fs')
+    if (fileSystem === undefined) return []
+    const cwd = await ctx.workingDirectory.ensure(agent, signal)
+    const present = async (path: string): Promise<boolean> => {
+      try {
+        return await fileSystem.stat(await fileSystem.resolve(path, { cwd, signal }), signal) !== undefined
+      } catch {
+        signal.throwIfAborted()
+        return false
+      }
+    }
+    if (onlyIn.length > 0) {
+      let marked = false
+      for (const marker of onlyIn) {
+        if (await present(marker)) {
+          marked = true
+          break
+        }
+      }
+      if (!marked) return []
+    }
+    const found: ContextFile[] = []
+    for (const path of files) {
+      try {
+        const target = await fileSystem.resolve(path, { cwd, signal })
+        const info = await fileSystem.stat(target, signal)
+        if (info?.type !== 'file') continue
+        found.push({ path, ...clip(await fileSystem.readText(target, signal), maxBytes) })
+      } catch (error: unknown) {
+        signal.throwIfAborted()
+        ctx.logger.debug('context-files: cannot read %s: %o', path, error)
+      }
+    }
+    return found
+  }
+
+  ctx.on('agent/pre-step', async ({ agent, step, signal }, next): Promise<PreStepDecision> => {
+    const decision = await next()
+    // An empty first entry owns a no-step turn: nothing is sent, so nothing is added.
+    if (decision.kind === 'reject' || signal.aborted || (step === 1 && decision.messages.length === 0)) return decision
+    const visible = visibleCopy(agent)
+    // A visible copy is refreshed only at the start of a turn.
+    if (visible !== undefined && step !== 1) return decision
+    const found = await read(agent, signal)
+    if (found.length === 0) return decision
+    const text = render(found)
+    if (visible !== undefined && textOf(visible) === text) return decision
+    return {
+      ...decision,
+      messages: [
+        ...decision.messages,
+        createUserMessage({
+          content: [{ type: 'text', text }],
+          source: { kind: name, form: 'snapshot', sections: found.map(file => ({ name: file.path, text: file.text })) },
+        }),
+      ],
+    }
+  })
+}
