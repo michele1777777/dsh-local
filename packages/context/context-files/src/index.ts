@@ -109,7 +109,6 @@ export function render(files: readonly ContextFile[]): string {
 /** The plugin's latest message still visible in the session's history, if any. */
 function visibleCopy(agent: Agent): UserMessage | undefined {
   for (const seq of agent.session.surface.nodes.toReversed()) {
-    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     const event = agent.session.eventAt(seq)
     if (event?.type === 'user/message' && event.data.source.kind === name) return event.data
   }
