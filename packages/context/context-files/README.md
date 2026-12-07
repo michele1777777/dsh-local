@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use this package when the model must always see some files of the workspace, such as the map of a project's code. The model does not know when compaction or a dropped history took a file out of its context, so a rule asking it to read the file again does not work. This plugin adds the listed files as durable context at the first step of a session, and again at the next step after their copy is no longer in the visible history. A file that changed is added again at the start of the next turn.
+Use this package when the model must always see some files of the workspace, such as the map of a project's code. The model does not know when compaction or a dropped history took a file out of its context, so a rule asking it to read the file again does not work. This plugin adds the listed files as durable context at the first step of a session, and again at the next step after their copy is no longer in the visible history. A file that changed is shown again at the start of the next turn, in the place of the older copy, so the history holds one copy.
 
 ## Table of Contents
 
@@ -50,7 +50,7 @@ The plugin is a host listener, so it covers every Session and every preset of th
 <a id="behavior"></a>
 ## Behavior
 
-Before each step the plugin looks for its latest message in the Session's visible history. When there is none (the first step of a session, a step after compaction replaced the history, a history that dropped it), it reads the listed files and appends them to the step's messages as one durable context message. When a copy is visible, it reads the files only at the first step of a turn, and adds them again only when their text changed. A step that sends nothing, or a workspace with none of the files, gets nothing.
+Before each step the plugin looks for its latest message in the Session's visible history. When there is none (the first step of a session, a step after compaction replaced the history, a history that dropped it), it reads the listed files and appends them to the step's messages as one durable context message. When a copy is visible, it reads the files only at the first step of a turn; when their text changed, the new copy replaces the older one where it stands (after a `compaction/prune` event with the older copy's price, as for every replacement), so the history never holds two copies. A step that sends nothing, or a workspace with none of the files, gets nothing.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -63,11 +63,11 @@ A user-role message wrapped in `<system-reminder>`: one line saying the files ar
 
 #### Token effect
 
-The size of the listed files, once per session, once after each compaction, and once for each turn that starts after a file changed. Zero when no listed file exists.
+The size of the listed files, once: a changed file replaces its older copy instead of adding to it. Zero when no listed file exists.
 
 #### KV Cache effect
 
-The message is appended at the end of the request, so the prefix before it stays cached; later requests extend it.
+The first copy, and the copy after a compaction, is appended at the end of the request, so the prefix before it stays cached. A changed copy replaces the older one where it stands: the request differs from the cached prefix from that point, and the model server processes everything after it again, once per turn that starts after a file changed. Keep listed files that change often (such as a state file rewritten by every command) in mind: each change costs that reprocessing.
 
 ## Known Limitations and Deferred Work
 

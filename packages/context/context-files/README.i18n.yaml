@@ -9,8 +9,8 @@
   en: 10ec3af24b5fba8b
   zh: 0be6009364302f0e
 /deepseek-ai-dsh-context-files/summary:
-  en: 9cc5594a8477e1e2
-  zh: 2a35bb9ceef222aa
+  en: 996c187cbcac4c63
+  zh: 766473de6d1a9e6c
 /deepseek-ai-dsh-context-files/table-of-contents:
   en: 6e3e8a0f76f57f69
   zh: 9e519e8c630eae22
@@ -21,8 +21,8 @@
   en: 4fa1108c30bc7516
   zh: 6793d8d924d7c375
 /deepseek-ai-dsh-context-files/behavior:
-  en: af58af160371c0f4
-  zh: 88411d4aa13dd088
+  en: 25ef47964fd08ac6
+  zh: 8b3e2bdcb96941fe
 /deepseek-ai-dsh-context-files/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -33,11 +33,11 @@
   en: 891ef7e33ed7f5a6
   zh: 70bfe34ff03a98b3
 /deepseek-ai-dsh-context-files/model-experience/files-kept-in-context/token-effect:
-  en: 63f1d490bc443d0b
-  zh: c126b80b591822dd
+  en: af27d13a9397b6a8
+  zh: f3234ee0302ca821
 /deepseek-ai-dsh-context-files/model-experience/files-kept-in-context/kv-cache-effect:
-  en: 06f87a422b21fee7
-  zh: 51d1a66a78c6b0ac
+  en: cb391abcc920a501
+  zh: edd650159c3dc805
 /deepseek-ai-dsh-context-files/known-limitations-and-deferred-work:
   en: 41e738bbba14835d
   zh: ea5a33b834243cc3

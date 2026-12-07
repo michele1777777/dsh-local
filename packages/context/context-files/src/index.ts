@@ -6,7 +6,8 @@
  * again cannot work; this plugin puts the file back instead.
  *
  * A file that changed while its copy is still visible is added again at the start of the next turn,
- * not at every step: the model that changed it already knows the change.
+ * not at every step: the model that changed it already knows the change. The new copy takes the place of the
+ * older one, so the history holds one copy of the files, the latest.
  *
  * @module @deepseek-ai/dsh-context-files
  */
@@ -18,7 +19,11 @@ import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-fs'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
-import type { UserMessage } from '@deepseek-ai/dsh-session'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
+import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
+// Type-only: the `compaction/prune` SessionEventMap merge (shadow price of a replacement).
+import type {} from '@deepseek-ai/dsh-compaction'
+import { estimateMessage } from '@deepseek-ai/dsh-token-meter/estimate'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-working-directory'
 
@@ -123,6 +128,20 @@ function textOf(message: UserMessage): string {
 }
 
 /**
+ * Put a new copy of the files in the place of the older one. The shadow price of the older copy goes first, as the
+ * token meter requires of every replacement; a copy is one text block, so its text prices it.
+ * @param session - the agent's Session.
+ * @param older - the older copy: its seq and text.
+ * @param copy - the new copy.
+ */
+function replaceCopy(session: Session, older: { seq: number; text: string }, copy: UserMessage): void {
+  const priced = createUserMessage({ content: [{ type: 'text', text: older.text }], source: { kind: name } })
+  const seq = SessionSeq(older.seq)
+  session.append('compaction/prune', { shadowedRange: { start: seq, end: seq }, shadowedSeqs: [seq], shadowedTokenCount: estimateMessage(priced) })
+  session.append('user/message', copy, { surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq }, sourceEventSeqs: [seq] })
+}
+
+/**
  * Register the copy projection and the pre-step listener for the lifetime of `ctx`.
  * @param ctx - plugin context; the listener is disposed with it.
  * @param config - the files, the markers of the workspaces that get them, and the byte limit.
@@ -201,16 +220,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (found.length === 0) return decision
     const text = render(found)
     if (visible !== null && visible.text === text) return decision
-    return {
-      ...decision,
-      messages: [
-        ...decision.messages,
-        createUserMessage({
-          content: [{ type: 'text', text }],
-          source: { kind: name, form: 'snapshot', sections: found.map(file => ({ name: file.path, text: file.text })) },
-        }),
-      ],
+    const copy = createUserMessage({
+      content: [{ type: 'text', text }],
+      source: { kind: name, form: 'snapshot', sections: found.map(file => ({ name: file.path, text: file.text })) },
+    })
+    // Changed files take the place of the older copy: one copy stays in the history.
+    if (visible !== null) {
+      replaceCopy(agent.session, visible, copy)
+      return decision
     }
+    return { ...decision, messages: [...decision.messages, copy] }
   })
   await projectionReady
 }

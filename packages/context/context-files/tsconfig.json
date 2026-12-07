@@ -16,6 +16,12 @@
       "path": "../../llm/llm"
     },
     {
+      "path": "../../llm/token-meter"
+    },
+    {
+      "path": "../../compaction/compaction"
+    },
+    {
       "path": "../../core/agent"
     },
     {

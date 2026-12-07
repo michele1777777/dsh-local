@@ -107,13 +107,49 @@ describe('context-files', () => {
   })
 
   it('follows a change at the start of the next turn, not at the next step', async () => {
-    const { write, step } = await setup({ files: ['docs/architecture.md'] })
+    const { session, write, step } = await setup({ files: ['docs/architecture.md'] })
     write('docs/architecture.md', 'version 1\n')
     await step(1, 1)
     write('docs/architecture.md', 'version 2\n')
     expect(await step(1, 2)).toEqual([])
-    const [changed] = await step(2, 1)
-    expect(changed).toContain('version 2')
+    await step(2, 1)
+    const texts = session.snapshotEvents().flatMap(event => (event.type === 'user/message' && event.data.source.kind === 'context-files'
+      ? [event.data.content.map(block => (block.type === 'text' ? block.text : '')).join('')] : []))
+    expect(texts.at(-1)).toContain('version 2')
+  })
+
+  it('puts the changed files in the place of the older copy, so one copy stays visible', async () => {
+    const { session, write, step } = await setup({ files: ['docs/architecture.md'] })
+    const visibleCopies = () => {
+      const events = session.snapshotEvents()
+      return session.surface.nodes.flatMap((seq) => {
+        const event = events.find(candidate => candidate.seq === seq)
+        if (event?.type !== 'user/message' || event.data.source.kind !== 'context-files') return []
+        return [event.data.content.map(block => (block.type === 'text' ? block.text : '')).join('')]
+      })
+    }
+    write('docs/architecture.md', 'version 1\n')
+    await step(1, 1)
+    const position = session.surface.nodes.length
+    write('docs/architecture.md', 'version 2\n')
+    // The step itself carries no copy: the new one is already in the history, where the older one was.
+    expect(await step(2, 1)).toEqual([])
+    write('docs/architecture.md', 'version 3\n')
+    expect(await step(3, 1)).toEqual([])
+    const copies = visibleCopies()
+    expect(copies).toHaveLength(1)
+    expect(copies[0]).toContain('version 3')
+    expect(session.surface.nodes.length).toBe(position + 2)
+    // Every replacement follows the shadow price the token meter pairs with it.
+    const events = session.snapshotEvents()
+    for (const [index, event] of events.entries()) {
+      if (event.type !== 'user/message' || !('surfaceOp' in event) || typeof event.surfaceOp !== 'object') continue
+      const price = events[index - 1]
+      expect(price?.type).toBe('compaction/prune')
+      if (price?.type === 'compaction/prune') expect(price.data.shadowedRange).toEqual({ start: event.surfaceOp.startSeq, end: event.surfaceOp.endSeq })
+    }
+    // The copy in place is the visible one: an unchanged file is not added again.
+    expect(await step(4, 1)).toEqual([])
   })
 
   it('adds the files only in a workspace that has one of the onlyIn markers', async () => {
