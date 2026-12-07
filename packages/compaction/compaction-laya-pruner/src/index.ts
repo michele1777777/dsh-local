@@ -7,6 +7,7 @@
  * and fills a `targetRatio` budget. Spans of dropped items (balanced tool pairing, never the system prompt)
  * are replaced by one `notice` user message; truncated tool outputs and user messages keep only their
  * chosen lines, and a gap in a file `read` output names the hidden file lines and the read that restores them.
+ * `/prune` runs the pass at once, below the threshold.
  * The latest call of each `pinnedTools` tool is never pruned. Every replacement follows a `compaction/prune`
  * shadow-price event, so all model-visible changes are logged. On any service failure nothing is replaced
  * and `compaction-basic` decides as usual; it also still runs when the pruned context stays above its own
@@ -22,6 +23,9 @@ import { boundContextSummary, createUserMessage, freezeMessage } from '@deepseek
 import type { ContentBlock, ContextFormed } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionSeq, ToolResultMessage, UserMessage } from '@deepseek-ai/dsh-session'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
+import type { CommandDefinitionId } from '@deepseek-ai/dsh-commands/types'
 // Type-only: the `compaction/*` SessionEventMap merges (the shadow-price event).
 import { toolPairingBalancedAfter, toolPairingBalancedBefore } from '@deepseek-ai/dsh-compaction'
 import { layaRewriteProjection } from './projection.ts'
@@ -452,7 +456,14 @@ export function apply(ctx: Context, config: LayaPrunerConfig): void {
   ensureProjection()
   if (cfg.mode === 'projection') return
 
-  async function prune(agent: Agent, turn: number, signal: AbortSignal, pending: readonly UserMessage[]): Promise<void> {
+  /**
+   * One pruning pass.
+   * @param force - run below the threshold (`/prune`).
+   * @returns the pass's outcome, or undefined when it did not run.
+   */
+  async function prune(
+    agent: Agent, turn: number, signal: AbortSignal, pending: readonly UserMessage[], force = false,
+  ): Promise<PassOutcome | undefined> {
     const session = agent.session
     const header = session.requestHeader()?.config
     if (header === undefined || header.provider.length === 0 || header.model.length === 0) return
@@ -463,14 +474,16 @@ export function apply(ctx: Context, config: LayaPrunerConfig): void {
     const reserved = header.maxTokens ?? info.defaultMaxTokens ?? 0
     const threshold = Math.floor(Math.min(contextWindow * cfg.thresholdRatio, contextWindow - reserved - cfg.headroomTokens))
     const tokensBefore = ctx.tokenMeter.measure(session).totalTokens
-    if (tokensBefore < threshold) return
+    if (tokensBefore < threshold && !force) return
 
     ensureProjection()
     const pruneId = randomUUID()
     const t0 = Date.now()
     session.append('laya-pruner/start', { pruneId, turn, tokensBefore, contextWindow })
+    let outcome: PassOutcome | undefined
     const finish = (data: Omit<SessionEventMapEnd, 'pruneId' | 'turn' | 'ms'>): void => {
       session.append('laya-pruner/end', { pruneId, turn, ms: Date.now() - t0, ...data })
+      outcome = data
     }
     const empty = { kept: 0, truncated: 0, dropped: 0, items: [] }
 
@@ -495,7 +508,7 @@ export function apply(ctx: Context, config: LayaPrunerConfig): void {
       }))
     } catch (error: unknown) {
       finish({ outcome: 'fallback', tokensBefore, tokensAfter: tokensBefore, ...empty, error: error instanceof Error ? error.message : String(error) })
-      return
+      return outcome
     }
 
     // The latest call of each pinned tool keeps its result, so its step (and the call arguments) is never removed.
@@ -568,12 +581,12 @@ export function apply(ctx: Context, config: LayaPrunerConfig): void {
         session.append('laya-pruner/rewrite', { targets: reasoning.map(seq => ({ seq, dropReasoning: true })) })
         const judged = report()
         finish({ outcome: 'pruned', tokensBefore, tokensAfter: ctx.tokenMeter.measure(session).totalTokens, kept: judged.length, truncated: 0, dropped: 0, items: judged })
-        return
+        return outcome
       }
       const judged = report()
       finish({ outcome: 'fallback', tokensBefore, tokensAfter: tokensBefore, kept: judged.length, truncated: 0, dropped: 0, items: judged,
         error: 'nothing to prune (only pinned recent items)' })
-      return
+      return outcome
     }
 
     // 1) Remove whole spans (balanced at both edges, never the system prompt at node 0). A span that cannot be
@@ -683,12 +696,41 @@ export function apply(ctx: Context, config: LayaPrunerConfig): void {
     }
     if (applied.size === 0 && reasoning.length === 0) {
       finish({ outcome: 'fallback', tokensBefore, tokensAfter: tokensBefore, ...counts, items: judged, error: 'no decision could be applied' })
-      return
+      return outcome
     }
     finish({ outcome: 'pruned', tokensBefore, tokensAfter: ctx.tokenMeter.measure(session).totalTokens, ...counts, items: judged })
+    return outcome
   }
 
+  // The turn of each agent's latest step: a pass that `/prune` starts between turns is recorded under it.
+  const turns = new WeakMap<Agent, number>()
+  const USAGE = 'Usage: /prune (no arguments)'
+  const runCommand = async (invocation: CommandInvocation): Promise<CommandResult> => {
+    if (invocation.rawInput.trim().length > 0) return { kind: 'error', text: USAGE }
+    const { agent } = invocation
+    let result: PassOutcome | undefined
+    try {
+      result = await agent.runMaintenance(async agentSignal =>
+        await prune(agent, turns.get(agent) ?? 0, AbortSignal.any([agentSignal, invocation.signal]), [], true))
+    } catch (error: unknown) {
+      if (invocation.signal.aborted) return { kind: 'error', text: 'Pruning cancelled.' }
+      return { kind: 'error', text: `Pruning is unavailable while the agent is working: ${error instanceof Error ? error.message : String(error)}` }
+    }
+    if (result === undefined) return { kind: 'error', text: 'Nothing to prune: the model route or its context window is not known yet.' }
+    if (result.outcome === 'fallback') return { kind: 'error', text: `Laya pruned nothing: ${result.error ?? 'no reason given'}.` }
+    return { kind: 'success', text: `Pruned the context: ~${result.tokensBefore} tokens before, ~${result.tokensAfter} after (estimates; the model server counts fewer).` }
+  }
+  ctx.inject(['commands'], (scope) => {
+    scope.effect(() => scope.commands.register({
+      definitionId: brandString<CommandDefinitionId>('@deepseek-ai/dsh-compaction-laya-pruner/prune'),
+      name: 'prune',
+      description: 'Prune older context with Laya now',
+      handler: runCommand,
+    }), 'laya /prune command')
+  })
+
   ctx.on('agent/pre-step', async ({ agent, turn, signal, messages }, next): Promise<PreStepDecision> => {
+    turns.set(agent, turn)
     if (!signal.aborted) {
       try {
         await prune(agent, turn, signal, messages)
@@ -702,4 +744,6 @@ export function apply(ctx: Context, config: LayaPrunerConfig): void {
 }
 
 type LayaRewriteTargetLocal = import('./projection.ts').LayaRewriteTarget
+/** What a pass recorded in its `laya-pruner/end` event, without the identifiers. */
+type PassOutcome = Omit<SessionEventMapEnd, 'pruneId' | 'turn' | 'ms'>
 type SessionEventMapEnd = import('@deepseek-ai/dsh-session/types').SessionEventMap['laya-pruner/end']

@@ -30,6 +30,8 @@ Runs Laya pruning before ordinary summary compaction. Mount the pass beside `com
 
 A managed endpoint owns worker startup, shutdown and model-memory restoration. It must stop and reap the temporary Laya process and restore memory before returning success or failure. The server must serialize this operation with inference, including after a client timeout or disconnect. This distribution ships no such server: the endpoint requires a model server patched to implement it, such as a DS4 build that accepts a trusted worker through `--compaction-worker PATH`, or the ninfer-4090 build of NInfer with `--laya-worker`.
 
+`/prune` runs the same pass at once, below the threshold, while the agent is idle (a profile with the command registry gets it): it reports the estimated tokens before and after, or why nothing was pruned. Only `mode: projection` leaves it out.
+
 Service failures and ineffective pruning leave summary compaction eligible. After successful pruning, `compaction-basic` remeasures context pressure and summarizes if its threshold is still exceeded. Pruning never disables this fallback. Cancellation retains the existing agent cancellation behavior.
 
 Managed endpoints report progress phases through the [streamed response](#decision-service-protocol). Progress is persisted for Web/TUI display and does not enter model input; reduced-motion preferences disable the Web pixel animation.

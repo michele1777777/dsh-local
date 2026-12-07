@@ -29,6 +29,7 @@ import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
+import CommandRuntime from '@deepseek-ai/dsh-commands'
 import * as laya from '../src/index.ts'
 import type { LayaPrunerConfig } from '../src/index.ts'
 import { LAYA_GAP_NOTE, layaRewriteProjection } from '../src/projection.ts'
@@ -952,6 +953,44 @@ describe('fallback', () => {
       url: 'http://127.0.0.1:8766', thresholdRatio: 0.8, headroomTokens: 65536, targetRatio: 0.25,
       minBudgetRatio: 0.25, timeoutMs: 120000, keepReasoning: 'last', mode: 'pass',
     })
+  })
+})
+
+describe('/prune', () => {
+  /** An idle agent over `session` whose maintenance runs at once, as an idle agent loop runs it. */
+  const idleAgent = (session: Session): Agent => ({
+    session, status: 'idle', options: {},
+    runMaintenance: (task: (signal: AbortSignal) => Promise<unknown>) => task(new AbortController().signal),
+  }) as unknown as Agent
+
+  it('runs the pass at once, below the threshold, and reports it', async () => {
+    const service = await startLaya(referenceDecisions)
+    const { ctx, adapter } = await harness({ url: service.url })
+    await ctx.plugin(CommandRuntime)
+    const session = ctx.sessions.create(SessionId('prune-command'))
+    reference(session)
+    adapter.contextWindow = windowFor(ctx, session, 'idle')
+    const agent = idleAgent(session)
+    expect(ctx.commands.find(agent, 'prune')).toBeDefined()
+    const execution = await ctx.commands.execute(agent, '/prune', [], new AbortController().signal)
+    expect(service.requests).toHaveLength(1)
+    expect(eventsOf(session, 'laya-pruner/end')[0]!.data.outcome).toBe('pruned')
+    expect(execution?.result).toMatchObject({ kind: 'success' })
+    expect(JSON.stringify(execution?.result)).toMatch(/Pruned the context: ~\d+ tokens before, ~\d+ after/u)
+  })
+
+  it('says why nothing was pruned, and refuses arguments', async () => {
+    const { ctx, adapter } = await harness({ url: await unreachableUrl() })
+    await ctx.plugin(CommandRuntime)
+    const session = ctx.sessions.create(SessionId('prune-unreachable'))
+    reference(session)
+    adapter.contextWindow = windowFor(ctx, session, 'idle')
+    const agent = idleAgent(session)
+    const failed = await ctx.commands.execute(agent, '/prune', [], new AbortController().signal)
+    expect(failed?.result).toMatchObject({ kind: 'error' })
+    expect(JSON.stringify(failed?.result)).toContain('Laya pruned nothing')
+    const usage = await ctx.commands.execute(agent, '/prune now', [], new AbortController().signal)
+    expect(usage?.result).toEqual({ kind: 'error', text: 'Usage: /prune (no arguments)' })
   })
 })
 
