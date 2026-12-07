@@ -161,6 +161,7 @@ The `/` menu has tabs for All, Agent (the session preset's registry commands), S
 | `/expand` | Expand/collapse all tools |
 | `/permissions` | Read-only policy and pending-request inspection |
 | `/tasks`, `/jobs` | Read-only plan/goal/todo/job/queue inspection with clickable job rows |
+| `/subagents`, `/subagent name\|id`, `/main` | List the session's subagents and open one's conversation; `/main` or Esc returns to the main conversation |
 | `/theme [dark\|light\|mono]` | Change presentation colours only; no argument opens a picker |
 | `/copy [code\|raw]` | Copy the last assistant Markdown; `code` copies its most recent fenced block |
 | `/clear`, `/cwd` | Clear display only / show recorded working directory |
@@ -216,6 +217,10 @@ When the experimental Auto review layer is installed, the terminal shows it as *
 ### Prepared conversations
 
 When the composition registers `/prechat` from [dsh-prechat](../../context/prechat/README.md), it accepts pasted `USER:` / `ASSISTANT:` pairs or a `.txt` path on the routes listed in that plugin's `routes` configuration, then previews them before opening a new chat. A multiline `/prechat` draft runs as a command on Enter instead of being sent as a prompt. The indicator row below the header counts the imported messages of the current session.
+
+### Subagents
+
+Each subagent of the shown session has one row under the status line while it runs, and keeps it after it finishes until your next prompt: a spinner while it works, then a green `✓` or a red `✗` when its latest turn ended other than completed, its name in bold, its creation label, and its tool uses, latest context tokens and time, or `Done (…)` / `Failed (…)` with the totals. A running row also names its latest tool. Past five rows the newest stay and one row counts the rest. Click a row, or press Down from an empty composer, move with Up/Down and press Enter, to show that subagent's own conversation in place of the main one, live while it runs and read from its log when it has finished; a forked subagent shows only what it did after the fork. A banner under the header names the subagent; its `← main`, Esc or `/main` returns to the main conversation without interrupting the main turn. While a subagent is shown, the composer, status line, approvals and questions stay the main session's, and a prompt goes to the main conversation and returns to it. `/subagents` lists every subagent of the session in a picker. Nothing here starts, prompts or stops a subagent.
 
 ### Background jobs
 
@@ -306,7 +311,7 @@ The [`cordis.patch.yml`](cordis.patch.yml) layer inserts the startup provider an
 | `session-browser.ts`, `browser-view.ts`, `sessions.ts` | Cold-safe shared search and inspection, cancellable preview UI and session candidates |
 | `rich-text.ts`, `layout.ts`, `viewport.ts`, `mouse.ts` | Cell and grapheme sizing, wrapping, stable scroll anchors and mouse reports |
 | `editor.ts`, `editor-history.ts`, `paste.ts`, `commands.ts` | Prompt editing, undo, paste placeholders and command discovery |
-| `store.ts`, `transcript.ts`, `interaction.ts`, `plain.ts`, `queue.ts`, `job-observer.ts`, `permission-audit.ts` | Local UI state, event replay, pending UI, non-TTY mode, queue delivery, job output and approval records |
+| `store.ts`, `transcript.ts`, `interaction.ts`, `plain.ts`, `queue.ts`, `job-observer.ts`, `permission-audit.ts`, `subagents.ts` | Local UI state, event replay, pending UI, non-TTY mode, queue delivery, job output and approval records |
 
 This package publishes no separate runtime invariant companion: durable session state belongs to the controller, terminal state only presents authoritative services, and the document cache is a disposable projection checked by layout and input tests. The design decision is recorded in [the terminal-native TUI Agent Note](../../../.agents/notes/implemented/feature/2026-09-18-terminal-native-tui.md).
 

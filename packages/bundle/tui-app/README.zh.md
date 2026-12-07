@@ -161,6 +161,7 @@ agent 工作期间用 Enter 发送的消息，会在下一步加入正在运行�
 | `/expand` | 展开/收起全部工具 |
 | `/permissions` | 只读的策略和待处理请求查看 |
 | `/tasks`、`/jobs` | 只读的计划/目标/待办/任务/队列查看，任务行可单击 |
+| `/subagents`、`/subagent name\|id`、`/main` | 列出会话的 subagent 并打开其中一个的对话；`/main` 或 Esc 返回主对话 |
 | `/theme [dark\|light\|mono]` | 只更改展示颜色；不带参数时打开选择器 |
 | `/copy [code\|raw]` | 复制最后一条 assistant Markdown；`code` 复制其中最近的围栏代码块 |
 | `/clear`、`/cwd` | 只清空显示 / 显示记录的工作目录 |
@@ -216,6 +217,10 @@ HTTP/HTTPS 链接和生成的本地文件引用使用 OSC 8。请用模拟器的
 ### 预置对话
 
 当组合注册了来自 [dsh-prechat](../../context/prechat/README.zh.md) 的 `/prechat` 时，它在该插件 `routes` 配置列出的路由上接受粘贴的 `USER:` / `ASSISTANT:` 对话对或 `.txt` 路径，并在打开新对话前预览它们。多行的 `/prechat` 草稿在按 Enter 时作为命令运行，而不是作为提示词发送。头部下方的指示行统计当前会话导入的消息数。
+
+### Subagent
+
+当前会话的每个 subagent 在运行时于状态栏下方占一行，结束后保留到你的下一条提示词：工作时显示旋转标记，之后显示绿色 `✓`，最近一轮以非完成方式结束时显示红色 `✗`；随后是加粗的名称、创建标签，以及工具调用次数、最近上下文 token 数和耗时，结束后为带总计的 `Done (…)` / `Failed (…)`。运行中的行还会显示最近的工具。超过五行时保留最新的行，另用一行统计其余数量。单击某行，或在空输入框按 Down，用 Up/Down 移动并按 Enter，即可用该 subagent 自己的对话替换主对话显示：运行中实时更新，结束后从其日志读取；fork 出的 subagent 只显示 fork 之后的内容。标题下方的横幅显示 subagent 名称；其中的 `← main`、Esc 或 `/main` 返回主对话，不会中断主轮次。显示 subagent 时，输入框、状态栏、审批和问题仍属于主会话，提示词发送到主对话并返回主对话。`/subagents` 在选择器中列出会话的全部 subagent。这里不会启动、提示或停止任何 subagent。
 
 ### 后台任务
 
@@ -306,7 +311,7 @@ pnpm exec vitest run packages/api/session-controller/tests
 | `session-browser.ts`、`browser-view.ts`、`sessions.ts` | 不激活会话的共享搜索和查看、可取消的预览 UI 以及会话候选项 |
 | `rich-text.ts`、`layout.ts`、`viewport.ts`、`mouse.ts` | 单元格和字素宽度、换行、稳定的滚动锚点和鼠标上报 |
 | `editor.ts`、`editor-history.ts`、`paste.ts`、`commands.ts` | 提示词编辑、撤销、粘贴占位符和命令发现 |
-| `store.ts`、`transcript.ts`、`interaction.ts`、`plain.ts`、`queue.ts`、`job-observer.ts`、`permission-audit.ts` | 本地 UI 状态、事件回放、待处理 UI、非 TTY 模式、队列投递、任务输出和审批记录 |
+| `store.ts`、`transcript.ts`、`interaction.ts`、`plain.ts`、`queue.ts`、`job-observer.ts`、`permission-audit.ts`、`subagents.ts` | 本地 UI 状态、事件回放、待处理 UI、非 TTY 模式、队列投递、任务输出和审批记录 |
 
 本包不发布单独的运行时不变量配套文档：持久的会话状态归控制器所有，终端状态只展示权威服务，文档缓存是由布局和输入测试检查的可丢弃投影。设计决策记录在[终端原生 TUI Agent Note](../../../.agents/notes/implemented/feature/2026-09-18-terminal-native-tui.zh.md) 中。
 

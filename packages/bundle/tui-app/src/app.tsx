@@ -64,6 +64,7 @@ import {
 import { isEmptySelection, paintSelection, selectedText, type Selection } from './selection.ts'
 import type { SessionPreview, SessionSearch } from './session-browser.ts'
 import type { ChatState, Panel, PickerRow, Store } from './store.ts'
+import { listedSubagents, SUBAGENT_ROWS, subagentBanner, subagentRows } from './subagents.ts'
 import type { TerminalSize } from './terminal-guard.ts'
 import { attention, FOCUS_OFF, FOCUS_ON, notification, terminalTitle, TITLE_POP, TITLE_PUSH, type SignalSnapshot } from './terminal-signals.ts'
 import { anchorAt, promptAbove, promptAnchor, promptBelow, promptMarks, reveal, scrollBy, topOf, type Anchor } from './viewport.ts'
@@ -120,6 +121,10 @@ export interface Controller {
   editPrompt?: (text: string, signal: AbortSignal) => Promise<string>
   searchSessions?(query: string, signal: AbortSignal): Promise<SessionSearch>
   previewSession?(id: string, signal: AbortSignal): Promise<SessionPreview>
+  /** Shows the conversation of the subagent with this Session id in place of the main one. */
+  openSubagent?(id: string): Promise<void>
+  /** Returns from a subagent's conversation to the main one. */
+  closeSubagent?(): void
 }
 
 export function App({ store, controller, terminal, animations }: {
@@ -220,7 +225,14 @@ export function App({ store, controller, terminal, animations }: {
   const [now, setNow] = useState(() => Date.now())
   // The welcome whale plays from its first frame each time the empty conversation appears: at start, after /clear and on a
   // switch to an empty session.
-  const welcomeShown = state.transcript.items.length <= state.hiddenBefore
+  const welcomeShown = state.viewing === undefined && state.transcript.items.length <= state.hiddenBefore
+  // An open subagent conversation takes the main one's place in the document; /clear applies to the main one only.
+  const shown = state.viewing?.transcript ?? state.transcript
+  const shownHidden = state.viewing === undefined ? state.hiddenBefore : 0
+  // The subagents listed under the status line, and the one the keyboard selects there (an index into the list).
+  const listed = useMemo(() => listedSubagents(state.subagents ?? [], state.subagentsSince ?? 0), [state.subagents, state.subagentsSince])
+  const [subagentFocus, setSubagentFocus] = useState<number | undefined>(undefined)
+  const focusedSubagent = subagentFocus !== undefined && subagentFocus < listed.length ? subagentFocus : undefined
   const welcomeKey = welcomeShown ? `${state.sessionId}:${state.viewEpoch}` : undefined
   const [welcomeStart, setWelcomeStart] = useState<{ key: string; tick: number } | undefined>(undefined)
   if (welcomeKey !== welcomeStart?.key) setWelcomeStart(welcomeKey === undefined ? undefined : { key: welcomeKey, tick })
@@ -245,7 +257,8 @@ export function App({ store, controller, terminal, animations }: {
   const submitting = useRef<{ interrupt: boolean } | undefined>(undefined)
   const lastCtrlC = useRef(0)
 
-  const renderer = useMemo(() => createDocumentRenderer(), [])
+  // Item ids restart in each conversation, so a subagent's conversation and the main one never share cached rows.
+  const renderer = useMemo(() => createDocumentRenderer(), [state.viewing?.id])
 
   // Reset anchors on session switch or /clear
   useEffect(() => {
@@ -356,7 +369,8 @@ export function App({ store, controller, terminal, animations }: {
   // hides settled items without removing them.
   const working = state.status === 'running' || state.busy !== undefined || state.transcript.compacting || state.transcript.layaPruning === true || (state.reviewingApprovals ?? 0) > 0
   const watchingJobs = (state.panel === 'jobs' || state.panel === 'tasks') && state.jobs.some(job => job.status === 'running' || job.status === 'stopping')
-  const ticking = working || (welcomeShown && state.motion !== false) || watchingJobs
+  const subagentsWorking = listed.some(value => value.state === 'running') || state.viewing?.state === 'running'
+  const ticking = working || (welcomeShown && state.motion !== false) || watchingJobs || subagentsWorking
   useEffect(() => {
     if (!ticking) return
     const timer = setInterval(() => {
@@ -388,8 +402,8 @@ export function App({ store, controller, terminal, animations }: {
   const browser = useSessionBrowser(state.picker, pickerSearch.text, pickerIndex, controller)
 
   const visibleItems = useMemo(
-    () => state.transcript.items.slice(state.hiddenBefore),
-    [state.transcript.items, state.hiddenBefore],
+    () => shown.items.slice(shownHidden),
+    [shown.items, shownHidden],
   )
 
   // Transcript browsing opens every tool; the conversation keeps them on one row each.
@@ -451,7 +465,7 @@ export function App({ store, controller, terminal, animations }: {
   // Calculate layout regions: header and indicators, the conversation, then the composer block between two rules and the status row.
   // A terminal with rows to spare keeps a blank row under the header, under the indicator row and above the composer.
   const gap = height >= ROOMY_TERMINAL_ROWS ? [row('')] : []
-  const header = [headerRow(state, width), ...gap]
+  const header = [headerRow(state, width), ...state.viewing === undefined ? [] : [subagentBanner(state.viewing, width)], ...gap]
   const indicator = indicatorRow(state, width)
   const indicatorLines = indicator === undefined ? [] : [indicator, ...gap]
   const userQueue = state.queue.filter(q => q.placement !== 'context')
@@ -466,8 +480,10 @@ export function App({ store, controller, terminal, animations }: {
         [['Enter', 'pick'], ['Esc', 'close']], width)
 
   const maxComposerLines = Math.max(1, Math.min(6, Math.floor(height / 4)))
-  const placeholderText = shellMode ? 'Run a command in your shell · its output goes with your next message'
-    : state.status === 'running' ? 'Enter steers this turn · Tab queues for the next one' : 'Ask anything'
+  const mainPlaceholder = state.status === 'running' ? 'Enter steers this turn · Tab queues for the next one' : 'Ask anything'
+  const viewPlaceholder = state.viewing === undefined ? mainPlaceholder
+    : `Viewing subagent ${state.viewing.name} · Esc returns · a prompt goes to the main conversation`
+  const placeholderText = shellMode ? 'Run a command in your shell · its output goes with your next message' : viewPlaceholder
   const compRows = searchField === undefined
     ? composerRows(editor, width, maxComposerLines, placeholderText, false, composerScroll, state.attachments, shellMode)
     : [rule(width), searchField]
@@ -475,7 +491,9 @@ export function App({ store, controller, terminal, animations }: {
   // Approvals, questions and short pickers take the composer's place; the other pickers and in-page panels also cover the conversation.
   const composerShown = state.pending.length === 0 && state.picker === undefined
     && (state.panel === undefined || state.panel === 'transcript')
-  const foot = [statusRow(state, width, tick, now, composerShown)]
+  const spinner = state.motion === false ? '◌' : SPINNER[tick % SPINNER.length] ?? '◌'
+  const foot = [statusRow(state, width, tick, now, composerShown),
+    ...composerShown ? subagentRows(listed, width, spinner, now, focusedSubagent) : []]
   // The composer, its rules and the status row always fit; waiting notes, the palette and the Keys box share what is left.
   const fixedHeight = header.length + indicatorLines.length + gap.length + compRows.length + bottomRule.length + foot.length
   const noteRows = composerNotes(state, width).slice(-Math.max(1, height - fixedHeight - 1))
@@ -531,8 +549,17 @@ export function App({ store, controller, terminal, animations }: {
 
   const executeAction = (action: UiAction): void => {
     switch (action.kind) {
+      case 'open-subagent': {
+        setSubagentFocus(undefined)
+        void controller.openSubagent?.(action.id).catch(controller.report)
+        return
+      }
+      case 'close-subagent': {
+        controller.closeSubagent?.()
+        return
+      }
       case 'copy-code': {
-        const targetItem = state.transcript.items.find(i => i.id === action.itemId)
+        const targetItem = shown.items.find(i => i.id === action.itemId)
         if (targetItem?.kind !== 'assistant') return
         const block = codeBlocks(targetItem.text)[action.block]
         if (block === undefined || controller.copyText === undefined) return
@@ -1294,6 +1321,22 @@ export function App({ store, controller, terminal, animations }: {
       return
     }
 
+    // The subagent rows under the status line, entered with Down from an empty composer: Up/Down move, Enter opens the
+    // selected subagent's conversation, Esc and Up past the first row leave; any other key leaves and acts as usual.
+    if (focusedSubagent !== undefined) {
+      const first = Math.max(0, listed.length - SUBAGENT_ROWS)
+      if (key.upArrow) { setSubagentFocus(focusedSubagent <= first ? undefined : focusedSubagent - 1); return }
+      if (key.downArrow) { setSubagentFocus(Math.min(listed.length - 1, focusedSubagent + 1)); return }
+      if (key.return) {
+        const chosen = listed[focusedSubagent]
+        setSubagentFocus(undefined)
+        if (chosen !== undefined) void controller.openSubagent?.(chosen.id).catch(controller.report)
+        return
+      }
+      setSubagentFocus(undefined)
+      if (key.escape) return
+    }
+
     // Escape handling
     if (key.escape) {
       if (selection !== undefined) { setSelection(undefined); return }
@@ -1306,6 +1349,8 @@ export function App({ store, controller, terminal, animations }: {
         return
       }
       if (shellMode && editor.text === '') { setShellMode(false); return }
+      // Leaving a subagent's conversation never interrupts the main turn.
+      if (state.viewing !== undefined) { controller.closeSubagent?.(); return }
       if (controller.stopShell?.() === true) return
       if (state.status === 'running' || state.busy !== undefined) {
         controller.cancel()
@@ -1424,7 +1469,9 @@ export function App({ store, controller, terminal, animations }: {
           setHistoryIndex(nextIdx)
           recall(history[nextIdx] ?? '')
         }
+        return
       }
+      if (editor.text === '' && listed.length > 0 && composerShown) setSubagentFocus(Math.max(0, listed.length - SUBAGENT_ROWS))
       return
     }
 

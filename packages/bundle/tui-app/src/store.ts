@@ -8,6 +8,7 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { Pending } from './interaction.ts'
 import type { PermissionAuditRow } from './permission-audit.ts'
 import type { ThemeName } from './theme.ts'
+import type { SubagentHeading, SubagentRow } from './subagents.ts'
 import type { Transcript } from './transcript.ts'
 
 /**
@@ -64,7 +65,7 @@ export type Panel = 'transcript' | 'context' | 'permissions' | 'tasks' | 'jobs' 
 export interface PickerRow { id: string; label: string; detail: string; command?: string; draft?: string; current?: boolean }
 /** An open selection list and the rows it offers; `all` widens session lists beyond the current directory. */
 export interface Picker {
-  kind: 'sessions' | 'models' | 'efforts' | 'themes' | 'skills' | 'permissions'
+  kind: 'sessions' | 'models' | 'efforts' | 'themes' | 'skills' | 'permissions' | 'subagents'
   title: string
   rows: readonly PickerRow[]
   all?: boolean
@@ -126,6 +127,12 @@ export interface ChatState {
   /** Reset viewport anchors on session changes/clear; never edit durable history. */
   viewEpoch: number
   hiddenBefore: number
+  /** The shown Session's subagents, oldest first; the status line lists the running ones and those since the latest prompt. */
+  subagents?: readonly SubagentRow[]
+  /** Time of the latest prompt the person sent; finished subagents created before it are no longer listed. */
+  subagentsSince?: number
+  /** A subagent's conversation shown in place of the main one; the composer, status and prompts stay the main Session's. */
+  viewing?: (SubagentHeading & { readonly id: string; transcript: Transcript }) | undefined
   /** Failed/cancelled opening prompt, restored only into an empty composer. */
   recoveredInput: string | undefined
 }
@@ -150,7 +157,7 @@ export const FRAME_MS = 33
  * Create the presentation store.
  * @param initial - the starting state.
  * @param frame - delay in ms before coalesced changes are announced.
- * @returns a store whose updates apply to a copy of the root, transcript items, pending list and attachments.
+ * @returns a store whose updates apply to a copy of the root, the shown transcripts' items, pending list and attachments.
  */
 export function createStore(initial: ChatState, frame = FRAME_MS): Store {
   let state = initial
@@ -169,6 +176,12 @@ export function createStore(initial: ChatState, frame = FRAME_MS): Store {
         transcript: { ...state.transcript, items: state.transcript.items.map(item => ({ ...item })) },
         pending: [...state.pending],
         attachments: [...state.attachments],
+        ...state.viewing === undefined ? {} : {
+          viewing: {
+            ...state.viewing,
+            transcript: { ...state.viewing.transcript, items: state.viewing.transcript.items.map(item => ({ ...item })) },
+          },
+        },
       }
       mutate(next)
       state = next

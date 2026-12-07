@@ -49,6 +49,7 @@ import { formatItem, runPlain } from './plain.ts'
 import { formatCandidates, listCandidates, mostRecent, resolveCandidate, type Candidate } from './sessions.ts'
 import { backgroundWaits, InterruptRecovery, submitMode, wakeParked } from './queue.ts'
 import { createStore, projectionsAfter, queueOf, type Picker, type Store } from './store.ts'
+import { activityOf, catalogEntries, type SubagentActivity, type SubagentRow } from './subagents.ts'
 import { addNotice, addShell, applyChunk, applyEvent, emptyTranscript, endStream, splitSettled, type Presenters, type ShellItem } from './transcript.ts'
 import { shellPromptText, startShell, type ShellRun } from './shell.ts'
 import { themeName } from './theme.ts'
@@ -93,6 +94,8 @@ function* events(agent: Agent): Generator<SessionEvent> {
   }
 }
 const errorText = (error: unknown): string => error instanceof Error ? error.message : String(error)
+/** Delay that folds a burst of subagent events into one refresh of the subagent rows. */
+const SUBAGENT_REFRESH_MS = 250
 
 /**
  * Open or resume a session and run the chat until exit: the Ink UI when stdin and stdout are terminals, otherwise the line-oriented
@@ -134,6 +137,9 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
   let startupSelectionPending = config.model !== undefined || config.effort !== undefined
   let lastListed: Candidate[] = []
   let pendingOpeningPrompt = config.pick === true ? config.task : undefined
+  let viewingId: string | undefined
+  let subagentTimer: ReturnType<typeof setTimeout> | undefined
+  const coldActivity = new Map<string, SubagentActivity>()
   const lifetime = new AbortController()
   const owned = new Set<Agent>()
   const notice = (text: string, level: 'info' | 'error' | 'success' = 'info'): void => {
@@ -187,6 +193,7 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
       const preset = state.projections.agentPreset
       if (typeof preset === 'string') state.preset = preset
     })
+    scheduleSubagents()
   }
   const attach = async (agent: Agent): Promise<void> => {
     controlAbort?.abort()
@@ -219,7 +226,11 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
       state.queue = queueOf(state.projections)
       state.pending = []; state.jobs = []; state.selectedJob = undefined; state.jobDetail = undefined; state.attachments = []
       state.picker = undefined; state.hiddenBefore = 0; state.viewEpoch++; state.skills = []
+      state.subagents = []; state.subagentsSince = Date.now(); state.viewing = undefined
     })
+    viewingId = undefined
+    coldActivity.clear()
+    refreshSubagents()
     void listSkills(lifetime.signal).catch((error: unknown) => { if (!lifetime.signal.aborted) notice(`Skills: ${errorText(error)}`, 'error') })
     // The exact baseline + live replacement stream used by Web, not a TUI queue mirror.
     const controller = new AbortController()
@@ -258,7 +269,88 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
     }
     return false
   }
+  // Subagents of the shown Session: their rows under the status line, and one child's conversation shown in place of the
+  // main one. Rows read the parent's catalog projection and each child's own events; a fork's inherited prefix is skipped.
+  const ownEvents = (agent: Agent): SessionEvent[] => [...events(agent)].slice(Number(agent.session.inheritedEventCount))
+  const childOf = (session: { id: SessionId }): Agent | undefined => {
+    const child = ctx.agents.get(session.id)
+    return child !== undefined && child !== current && belongsToCurrent(child) ? child : undefined
+  }
+  const refreshSubagents = (): void => {
+    if (current === undefined || lifetime.signal.aborted) return
+    const entries = catalogEntries(store.getState().projections)
+    const rows: SubagentRow[] = entries.map((entry) => {
+      const child = ctx.agents.get(brandString<SessionId>(entry.id))
+      if (child !== undefined) return { ...entry, ...activityOf(ownEvents(child), child.status === 'running') }
+      const cold = coldActivity.get(entry.id)
+      if (cold === undefined) void readCold(entry.id)
+      return { ...entry, ...cold ?? { state: 'done', tools: 0, tokens: 0 } }
+    })
+    store.update((state) => {
+      state.subagents = rows
+      const shown = state.viewing === undefined ? undefined : rows.find(value => value.id === state.viewing?.id)
+      if (state.viewing !== undefined && shown !== undefined) state.viewing = { ...state.viewing, state: shown.state }
+    })
+  }
+  /** A child without a live Agent is read once from its log; nothing is resumed. */
+  const readCold = async (id: string): Promise<void> => {
+    coldActivity.set(id, { state: 'done', tools: 0, tokens: 0 })
+    try {
+      using observed = await ctx.sessionQuery.observeSession(brandString<SessionId>(id), { signal: lifetime.signal })
+      coldActivity.set(id, activityOf(observed.events.slice(Number(observed.inheritedEventCount)), false))
+    } catch (error) {
+      if (!lifetime.signal.aborted) notice(`Subagent ${id}: ${errorText(error)}`, 'error')
+      return
+    }
+    scheduleSubagents()
+  }
+  const scheduleSubagents = (): void => {
+    if (subagentTimer !== undefined) return
+    subagentTimer = setTimeout(() => { subagentTimer = undefined; refreshSubagents() }, SUBAGENT_REFRESH_MS).unref()
+  }
+  const openSubagent = async (spec: string, signal: AbortSignal): Promise<void> => {
+    const entries = catalogEntries(store.getState().projections)
+    const entry = entries.find(value => value.id === spec) ?? entries.find(value => value.name === spec)
+    if (entry === undefined) throw new UsageError(`No subagent named ${spec} in this session`, '/subagent <name | id> · /subagents lists them')
+    const id = brandString<SessionId>(entry.id)
+    const live = ctx.agents.get(id)
+    let list: SessionEvent[]
+    if (live === undefined) {
+      using observed = await ctx.sessionQuery.observeSession(id, { signal })
+      list = observed.events.slice(Number(observed.inheritedEventCount))
+    } else list = ownEvents(live)
+    const transcript = emptyTranscript()
+    for (const event of list) applyEvent(transcript, event, present, true)
+    const activity: SubagentActivity = live === undefined ? coldActivity.get(entry.id) ?? activityOf(list, false) : activityOf(list, live.status === 'running')
+    viewingId = entry.id
+    store.update((state) => {
+      state.viewing = { id: entry.id, name: entry.name, label: entry.label, state: activity.state, transcript }
+      state.picker = undefined; state.panel = undefined; state.viewEpoch++
+    })
+  }
+  const closeSubagent = (): void => {
+    if (viewingId === undefined) return
+    viewingId = undefined
+    store.update((state) => { state.viewing = undefined; state.viewEpoch++ })
+  }
+  const pickSubagents = (): void => {
+    const rows = store.getState().subagents ?? []
+    if (rows.length === 0) { notice('No subagents in this session yet.'); return }
+    if (!tty) { notice(rows.map(value => `${value.name} [${value.state}] ${value.label}`).join('\n')); return }
+    openPicker({ kind: 'subagents', title: `Subagents · ${rows.length}`, rows: [...rows].reverse().map(value => ({
+      id: value.id, label: value.name, current: value.id === viewingId,
+      detail: `${value.state === 'running' ? 'running' : value.state === 'done' ? 'done' : 'failed'} · ${value.tools} tool use${value.tools === 1 ? '' : 's'}${value.label === '' ? '' : ` · ${value.label.replaceAll(/\s+/gu, ' ')}`}`,
+      command: `/subagent ${value.id}` })) })
+  }
   ctx.on('agent/assistant-stream', ({ agent, frame }) => {
+    if (viewingId !== undefined && String(agent.id) === viewingId) {
+      store.update((state) => {
+        if (state.viewing === undefined) return
+        if (frame.type === 'end') endStream(state.viewing.transcript)
+        else if (frame.type === 'chunk') applyChunk(state.viewing.transcript, frame.chunk, frame.time)
+      }, frame.type === 'chunk')
+      return
+    }
     if (agent !== current) return
     // Tokens arrive faster than a terminal can repaint a long transcript.
     // Folding them is immediate; announcing the result waits for a frame.
@@ -276,6 +368,12 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
   })
   ctx.on('session/event', (session, event) => {
     const own = session === current?.session
+    if (!own && childOf(session) !== undefined) {
+      scheduleSubagents()
+      if (String(session.id) === viewingId) {
+        store.update((state) => { if (state.viewing !== undefined) applyEvent(state.viewing.transcript, event, present, false) })
+      }
+    }
     if (!own) {
       if (event.type !== 'approval/asked' && event.type !== 'approval/decided') return
       const child = ctx.agents.get(session.id)
@@ -294,6 +392,7 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
   })
   ctx.on('agent/status', ({ agent, status }) => {
     if (agent === current) store.update((state) => { state.status = status })
+    else if (childOf(agent.session) !== undefined) scheduleSubagents()
     recovery.status(agent, status)
     if (status === 'idle' && owned.has(agent)) {
       void sessions.flush(agent.session).catch((error: unknown) => { notice(`Save failed: ${errorText(error)}`, 'error') })
@@ -531,6 +630,11 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
         if (!tty || arg !== '') return false
         await pickSkills(commandAbort?.signal ?? lifetime.signal); return true
       case 'cwd': notice(store.getState().cwd); return true
+      case 'subagents': pickSubagents(); return true
+      case 'subagent':
+        if (arg === '') { pickSubagents(); return true }
+        await openSubagent(arg, commandAbort?.signal ?? lifetime.signal); return true
+      case 'main': closeSubagent(); return true
       case 'clear':
         store.update((state) => {
           state.hiddenBefore = splitSettled(state.transcript.items).settled.length
@@ -593,8 +697,13 @@ export async function run(ctx: Context, config: Config, io: TuiIo): Promise<void
     editPrompt: (text, signal) => editDraft(text, { signal: AbortSignal.any([signal, lifetime.signal]) }),
     searchSessions: (query, signal) => browser.search(query, AbortSignal.any([signal, lifetime.signal])),
     previewSession: (id, signal) => browser.preview(id, AbortSignal.any([signal, lifetime.signal])),
+    openSubagent: id => openSubagent(id, lifetime.signal),
+    closeSubagent,
     async submit(text, gesture = 'enter') {
       if (store.getState().busy !== undefined) throw new Error('Wait for the current command or press Esc to cancel it.')
+      // The composer is the main conversation's: a prompt returns to it, and finished subagents leave the status line.
+      closeSubagent()
+      store.update((state) => { state.subagentsSince = Date.now() })
       lifetime.signal.throwIfAborted()
       await ensureSession()
       await applyStartupSelection()

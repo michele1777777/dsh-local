@@ -36,8 +36,8 @@
   en: 70108591c1d236ce
   zh: ca9321009b7461f4
 /deepseek-ai-dsh-tui-app/use-this-package/slash-commands:
-  en: e6a19e27cd1abf03
-  zh: b2753eaf22e2d6e6
+  en: 73008f140eb56afe
+  zh: 6c7f344193f1a0c1
 /deepseek-ai-dsh-tui-app/use-this-package/recorded-changes:
   en: 56fedba8e010bf18
   zh: aec47cc412ecfe5f
@@ -59,6 +59,9 @@
 /deepseek-ai-dsh-tui-app/use-this-package/prepared-conversations:
   en: d12080e20a533b3f
   zh: 1eccdf7c9c02401c
+/deepseek-ai-dsh-tui-app/use-this-package/subagents:
+  en: 06ef1c59112a400a
+  zh: 1b74ae98aeac9f1d
 /deepseek-ai-dsh-tui-app/use-this-package/background-jobs:
   en: 5a57ba0921e015ed
   zh: 64da0717a794c2b1
@@ -81,8 +84,8 @@
   en: 41f543821d34e61a
   zh: 75bf5b12e033f5b2
 /deepseek-ai-dsh-tui-app/understand-the-implementation/source-map:
-  en: 8b9febd004cda3fa
-  zh: d8a69ad0fd37ddd8
+  en: 73dcf5f6f7c12ea3
+  zh: 8d8caa8001099fcd
 /deepseek-ai-dsh-tui-app/further-exploration:
   en: b604443b3303f64f
   zh: 48236aa4da48921c

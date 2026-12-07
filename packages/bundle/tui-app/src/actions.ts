@@ -28,6 +28,10 @@ export type UiAction =
   | { kind: 'toggle-keys' }
   /** Removes the user-queued message at this position of the composer's queue rows. */
   | { kind: 'queue-remove'; index: number }
+  /** Shows the conversation of the subagent with this Session id in place of the main one. */
+  | { kind: 'open-subagent'; id: string }
+  /** Returns from a subagent's conversation to the main one. */
+  | { kind: 'close-subagent' }
 
 /**
  * Identity of an action for hit-target deduplication and React keys.
@@ -36,6 +40,7 @@ export type UiAction =
  */
 export function actionKey(action: UiAction): string {
   if (action.kind === 'inspect-job') return `${action.kind}:${action.jobId}`
+  if (action.kind === 'open-subagent') return `${action.kind}:${action.id}`
   return action.kind === 'copy-code' ? `${action.kind}:${action.itemId}:${action.block}`
     : action.kind === 'copy-text' ? `${action.kind}:${action.label}:${action.text}`
       : action.kind === 'toggle-reasoning' ? `${action.kind}:${action.itemId}`
