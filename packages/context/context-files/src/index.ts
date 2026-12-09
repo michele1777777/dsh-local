@@ -9,6 +9,11 @@
  * not at every step: the model that changed it already knows the change. The new copy takes the place of the
  * older one, so the history holds one copy of the files, the latest.
  *
+ * With `mode: 'pointer'` the files' text stays out of the context: a short fixed note names them and tells the
+ * model to read them, at the start of a session and again after compaction. The note does not change when a file
+ * does, so the history before it is never rewritten and the model server can keep the conversation it holds (a
+ * hybrid model such as Qwen4 reads the whole prompt again when an earlier message changes).
+ *
  * @module @deepseek-ai/dsh-context-files
  */
 
@@ -55,6 +60,14 @@ export interface Config {
   onlyIn?: string[]
   /** Most bytes of one file that enter the context; a longer file is cut there, with a note. Defaults to 32768. */
   maxBytes?: number
+  /**
+   * `content` (the default): the files' text enters the context, and a changed file takes the place of the older
+   * copy at the next turn. `pointer`: only a fixed note that names the files and asks the model to read them, added
+   * at the start of a session and after compaction, never replaced while it is visible.
+   */
+  mode?: 'content' | 'pointer'
+  /** Lines added to the pointer note, such as who keeps which file up to date. Pointer mode only. */
+  note?: string
 }
 
 /** Runtime schema for {@link Config}. */
@@ -62,6 +75,8 @@ export const Config: z<Config> = z.object({
   files: z.array(z.string().min(1)).default([]),
   onlyIn: z.array(z.string().min(1)).default([]),
   maxBytes: z.natural().default(32768),
+  mode: z.union(['content', 'pointer'] as const).default('content'),
+  note: z.string().default(''),
 })
 
 /** One file as it enters the context. */
@@ -114,8 +129,26 @@ export function render(files: readonly ContextFile[]): string {
 }
 
 /**
- * The plugin's latest copy while it is in the Session's visible history: its seq and text, or null once a replacement
- * (compaction) covered it or before the first one.
+ * The model-facing note of pointer mode: the files by path, without their text.
+ * @param paths - the paths of the files that exist, in configured order.
+ * @param note - extra lines from the configuration, or empty.
+ * @returns the reminder.
+ */
+export function renderPointer(paths: readonly string[], note = ''): string {
+  return [
+    '<system-reminder>',
+    `Project files you must read: ${paths.map(path => `\`${path}\``).join(', ')}. Their text is not in your context.`,
+    '- Read each of them now with your file tool, before you continue the work. This note comes back after the conversation is compacted: read them again then.',
+    '- Read them again whenever you need what they hold. The file on disk is always the latest version.',
+    ...note.trim() === '' ? [] : note.trim().split('\n').map(line => line.trimEnd()),
+    '</system-reminder>',
+  ].join('\n')
+}
+
+/**
+ * The plugin's latest copy: its seq and text, or null before the first one. Whether it is still visible is read from
+ * the Session's surface: a copy put in place has a seq above messages that stand after it, so a seq range does not
+ * say whether a replacement covered it.
  */
 const copyStateSchema = zod.object({
   seq: zod.number(),
@@ -151,20 +184,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const files = config.files
   const onlyIn = config.onlyIn ?? []
   const maxBytes = config.maxBytes ?? 32768
+  const pointer = config.mode === 'pointer'
   if (files.length === 0) return
 
   const projectionReady = ctx.sessionProjections.register({
     key: 'contextFiles',
-    stateVersion: 1,
+    stateVersion: 2,
     stateSchema: copyStateSchema,
     init: () => null,
     apply: (state, event) => {
       if (event.type === 'user/message' && event.data.source.kind === name) {
         return { seq: event.seq, text: textOf(event.data) }
       }
-      if (state === null || !('surfaceOp' in event)) return state
-      const op = event.surfaceOp
-      if (typeof op === 'object' && op.startSeq <= state.seq && state.seq <= op.endSeq) return null
       return state
     },
   })
@@ -213,16 +244,21 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const decision = await next()
     // An empty first entry owns a no-step turn: nothing is sent, so nothing is added.
     if (decision.kind === 'reject' || signal.aborted || (step === 1 && decision.messages.length === 0)) return decision
-    const visible = copies.stateOf(agent.session)
+    const latest = copies.stateOf(agent.session)
+    const visible = latest !== null && agent.session.surface.nodes.includes(SessionSeq(latest.seq)) ? latest : null
+    // Pointer mode: a visible note (or an older copy of the files) stays as it is until compaction drops it.
+    if (pointer && visible !== null) return decision
     // A visible copy is refreshed only at the start of a turn.
     if (visible !== null && step !== 1) return decision
     const found = await read(agent, signal)
     if (found.length === 0) return decision
-    const text = render(found)
+    const text = pointer ? renderPointer(found.map(file => file.path), config.note) : render(found)
     if (visible !== null && visible.text === text) return decision
     const copy = createUserMessage({
       content: [{ type: 'text', text }],
-      source: { kind: name, form: 'snapshot', sections: found.map(file => ({ name: file.path, text: file.text })) },
+      source: pointer
+        ? { kind: name, form: 'notice', summary: `Project files to read: ${found.map(file => file.path).join(', ')}` }
+        : { kind: name, form: 'snapshot', sections: found.map(file => ({ name: file.path, text: file.text })) },
     })
     // Changed files take the place of the older copy: one copy stays in the history.
     if (visible !== null) {

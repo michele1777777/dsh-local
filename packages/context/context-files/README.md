@@ -46,11 +46,13 @@ The plugin is a host listener, so it covers every Session and every preset of th
 | `files` | `[]` | Files kept in the context, relative to the Session's working directory or absolute. A file that does not exist in a workspace is left out there. |
 | `onlyIn` | `[]` | Paths that mark the workspaces where the files are added, such as `.studio/state.json`. When the list is not empty, a workspace with none of them gets nothing, even when it has a listed file. |
 | `maxBytes` | `32768` | Most bytes of one file that enter the context; a longer file is cut there, with a note that names the file. |
+| `mode` | `content` | `content`: the files' text enters the context. `pointer`: only a fixed note that names the files and tells the model to read them with its file tool, at the start of a session and after compaction; the note is never replaced while it is visible. |
+| `note` | `''` | Lines added to the pointer note, such as who keeps which file up to date. Pointer mode only. |
 
 <a id="behavior"></a>
 ## Behavior
 
-Before each step the plugin looks for its latest message in the Session's visible history. When there is none (the first step of a session, a step after compaction replaced the history, a history that dropped it), it reads the listed files and appends them to the step's messages as one durable context message. When a copy is visible, it reads the files only at the first step of a turn; when their text changed, the new copy replaces the older one where it stands (after a `compaction/prune` event with the older copy's price, as for every replacement), so the history never holds two copies. A step that sends nothing, or a workspace with none of the files, gets nothing.
+Before each step the plugin looks for its latest message in the Session's visible history. When there is none (the first step of a session, a step after compaction replaced the history, a history that dropped it), it reads the listed files and appends them to the step's messages as one durable context message. When a copy is visible, it reads the files only at the first step of a turn; when their text changed, the new copy replaces the older one where it stands (after a `compaction/prune` event with the older copy's price, as for every replacement), so the history never holds two copies. In pointer mode a visible note (or a copy left by content mode) is never read again or replaced: only a step with no visible message adds the note. A step that sends nothing, or a workspace with none of the files, gets nothing.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -61,13 +63,15 @@ Before each step the plugin looks for its latest message in the Session's visibl
 
 A user-role message wrapped in `<system-reminder>`: one line saying the files are added again after compaction and that the file on disk is the latest version, then each file as `<file path="…">…</file>`, with `[cut: the file is longer; read <path> for the rest]` when it passed `maxBytes`.
 
+In pointer mode: the same frame with the paths of the files that exist, the instruction to read each now and again after compaction or whenever it is needed, and the configured `note`; no file text.
+
 #### Token effect
 
-The size of the listed files, once: a changed file replaces its older copy instead of adding to it. Zero when no listed file exists.
+The size of the listed files, once: a changed file replaces its older copy instead of adding to it. Zero when no listed file exists. Pointer mode: a few dozen tokens for the note, plus what the model's own reads of the files cost.
 
 #### KV Cache effect
 
-The first copy, and the copy after a compaction, is appended at the end of the request, so the prefix before it stays cached. A changed copy replaces the older one where it stands: the request differs from the cached prefix from that point, and the model server processes everything after it again, once per turn that starts after a file changed. Keep listed files that change often (such as a state file rewritten by every command) in mind: each change costs that reprocessing.
+The first copy, and the copy after a compaction, is appended at the end of the request, so the prefix before it stays cached. A changed copy replaces the older one where it stands: the request differs from the cached prefix from that point, and the model server processes everything after it again, once per turn that starts after a file changed. Keep listed files that change often (such as a state file rewritten by every command) in mind: each change costs that reprocessing. Pointer mode never rewrites the history: its note does not depend on the files' text, so a changed file costs no reprocessing (a hybrid model such as Qwen4-35B-A3B served by Abyss otherwise reads the whole prompt again).
 
 ## Known Limitations and Deferred Work
 

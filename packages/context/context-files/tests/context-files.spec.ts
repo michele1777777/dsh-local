@@ -152,6 +152,29 @@ describe('context-files', () => {
     expect(await step(4, 1)).toEqual([])
   })
 
+  it('keeps a copy put in place when a later replacement spans its seq but not its position', async () => {
+    const { session, write, step } = await setup({ files: ['docs/architecture.md'] })
+    write('docs/architecture.md', 'version 1\n')
+    await step(1, 1)
+    await step(1, 2)
+    write('docs/architecture.md', 'version 2\n')
+    // The new copy takes a seq above the turn-1 messages while it stands before them.
+    await step(2, 1)
+    const events = session.snapshotEvents().filter(event => event.type === 'user/message' && event.data.source.kind === 'context-files-test')
+    const start = events[1]
+    const end = events.at(-1)
+    if (start === undefined || end === undefined) throw new Error('no messages recorded')
+    // A pruner removes the messages after the copy: their seqs enclose the copy's, their positions do not.
+    session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'pruned' }], source: { kind: 'compaction-basic' } }), {
+      surfaceOp: { op: 'replace', startSeq: start.seq, endSeq: end.seq },
+      sourceEventSeqs: [start.seq, end.seq],
+    })
+    expect(await step(3, 1)).toEqual([])
+    const visible = session.surface.nodes.filter(seq => session.snapshotEvents().some(event =>
+      event.seq === seq && event.type === 'user/message' && event.data.source.kind === 'context-files'))
+    expect(visible).toHaveLength(1)
+  })
+
   it('adds the files only in a workspace that has one of the onlyIn markers', async () => {
     const unmarked = await setup({ files: ['docs/architecture.md'], onlyIn: ['.studio/state.json'] })
     unmarked.write('docs/architecture.md', 'not a game\n')
@@ -169,5 +192,46 @@ describe('context-files', () => {
     const empty = await setup({ files: [] })
     empty.write('docs/architecture.md', 'x\n')
     expect(await empty.step(1, 1)).toEqual([])
+  })
+})
+
+describe('context-files pointer mode', () => {
+  it('names the files without their text, with the configured note', () => {
+    const text = ContextFiles.renderPointer(['docs/architecture.md', '.studio/local/context.md'], 'Keep `docs/architecture.md` up to date.\n')
+    expect(text).toContain('`docs/architecture.md`, `.studio/local/context.md`')
+    expect(text).toContain('Read each of them now')
+    expect(text).toContain('Keep `docs/architecture.md` up to date.\n</system-reminder>')
+  })
+
+  it('adds the note once, keeps it when a file changes, and adds it again after compaction', async () => {
+    const { session, write, step } = await setup({ files: ['docs/architecture.md', 'missing.md'], mode: 'pointer', note: 'Update the map.' })
+    write('docs/architecture.md', 'version 1\n')
+    const [first] = await step(1, 1)
+    expect(first).toContain('`docs/architecture.md`')
+    expect(first).not.toContain('version 1')
+    expect(first).not.toContain('missing.md')
+    expect(first).toContain('Update the map.')
+    write('docs/architecture.md', 'version 2\n')
+    // A changed file rewrites nothing: no new note, no replacement of the older one.
+    expect(await step(2, 1)).toEqual([])
+    expect(session.snapshotEvents().some(event => event.type === 'compaction/prune')).toBe(false)
+    const events = session.snapshotEvents().filter(event => event.type === 'user/message')
+    const firstEvent = events[0]
+    const lastEvent = events.at(-1)
+    if (firstEvent === undefined || lastEvent === undefined) throw new Error('no messages recorded')
+    session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'summary' }], source: { kind: 'compaction-basic' } }), {
+      surfaceOp: { op: 'replace', startSeq: firstEvent.seq, endSeq: lastEvent.seq },
+      sourceEventSeqs: events.map(event => event.seq),
+    })
+    const [again] = await step(2, 2)
+    expect(again).toBe(first)
+  })
+
+  it('leaves an older copy of the files in place until compaction', async () => {
+    const { write, step } = await setup({ files: ['docs/architecture.md'], mode: 'pointer' })
+    write('docs/architecture.md', 'the map\n')
+    expect(await step(1, 1)).toHaveLength(1)
+    write('docs/architecture.md', 'changed\n')
+    expect(await step(2, 1)).toEqual([])
   })
 })
