@@ -30,7 +30,10 @@ describe('dsh-local-presets bundle', () => {
   it('runs Laya and the summary twins inside the preset and keeps only the projection on the host', () => {
     const compaction = group(localPreset, 'compaction')
     expect(compaction.find(entry => entry.id === 'tool-result-pruner')?.disabled).toBe(true)
-    expect(compaction.find(entry => entry.id === 'laya-pruner')?.config).toMatchObject({ thresholdRatio: 0.8, headroomTokens: 0 })
+    // One trigger: the Laya pass and the summary read the same threshold of the `local-models` row.
+    const thresholdOf = (id: string) => (compaction.find(entry => entry.id === id)?.config as { thresholdRatio: unknown }).thresholdRatio
+    expect(compaction.find(entry => entry.id === 'laya-pruner')?.config).toMatchObject({ headroomTokens: 0 })
+    expect(thresholdOf('laya-pruner')).toEqual(thresholdOf('compaction-basic'))
     expect(local.find(patch => patch.id === 'laya-pruner')?.config).toEqual({ mode: 'projection' })
     const host = load('local-base/cordis.patch.yml')
     expect(compaction.find(entry => entry.id === 'compaction-basic')?.config)

@@ -66,6 +66,10 @@ The routes belong to the machine, not to the bundle. Declare them in `$DSH_HOME/
         summary: my-model-summary     # optional: reasoning-off twin that writes the compaction summaries
         laya: true                    # optional: the server answers POST /v1/laya/compact (DSH_LAYA=managed)
         prechat: true                 # optional: the route accepts /prechat conversations
+    compaction:                       # optional, for every route (defaults shown)
+      thresholdRatio: 0.80            # where the Laya pass and the summary compaction start, as a share of the window
+      targetRatio: 0.25               # Laya: share of the window the request should occupy after the pass
+      minBudgetRatio: 0.25            # Laya: share of the window always given to the best judged items
 
 # The routes themselves. The patch replaces the row's whole config, so list every route here.
 - id: llm-pi-ai
@@ -97,13 +101,13 @@ The `local-models` row never mounts; `!!js` expressions in this bundle and in [`
 
 ### Summary routes
 
-The bundle replaces the host `compaction-basic` row: automatic compaction at 80% of the window, no headroom, 16% of the context retained, and a 32768-token summary budget. It disables the host `tool-result-pruner`, so tool outputs are never trimmed by size. Its `modelPolicies` send the summaries of each `local-models` route with a `summary` to that twin, which reaches the same server process and model. Other routes summarize through their own model, as in `dsh-base`. The ACP and headless profiles use this host row; Web and TUI sessions use the equivalent rows in [`dsh-local-presets`](../local-presets/README.md).
+The bundle replaces the host `compaction-basic` row: automatic compaction at `compaction.thresholdRatio` of the `local-models` row (80% of the window by default), no headroom, 16% of the context retained, and a 32768-token summary budget. It disables the host `tool-result-pruner`, so tool outputs are never trimmed by size. Its `modelPolicies` send the summaries of each `local-models` route with a `summary` to that twin, which reaches the same server process and model. Other routes summarize through their own model, as in `dsh-base`. The ACP and headless profiles use this host row; Web and TUI sessions use the equivalent rows in [`dsh-local-presets`](../local-presets/README.md).
 
 The twins exist because a summary request reuses the conversation route's reasoning level, and `compaction-basic` has no reasoning setting. A summary at `xhigh` can spend its whole output budget thinking and return no text, which fails the compaction.
 
 ### Laya pruning
 
-`DSH_LAYA=resident` sends each pruning pass to the decision service at `LAYA_URL`; any service that implements the [decision service protocol](../../compaction/compaction-laya-pruner/README.md#decision-service-protocol) works, Laya included. `DSH_LAYA=managed` sends passes for the `local-models` routes marked `laya` to `<DSH_LOCAL_LLM_URL>/laya/compact`, where a supporting model server runs a temporary decision worker in memory that it lends from its own caches; other routes keep the resident service. Pruning runs at the compaction threshold and keeps verbatim lines; summary compaction still runs when pressure remains. The [local-first guide](../../../docs/user/guide/local-first.md#decision-model-pruning) explains how to connect a decision service.
+`DSH_LAYA=resident` sends each pruning pass to the decision service at `LAYA_URL`; any service that implements the [decision service protocol](../../compaction/compaction-laya-pruner/README.md#decision-service-protocol) works, Laya included. `DSH_LAYA=managed` sends passes for the `local-models` routes marked `laya` to `<DSH_LOCAL_LLM_URL>/laya/compact`, where a supporting model server runs a temporary decision worker in memory that it lends from its own caches; other routes keep the resident service. Pruning runs at the compaction threshold and keeps verbatim lines, down to the `targetRatio` and `minBudgetRatio` of the `local-models` row's `compaction` block; summary compaction still runs when pressure remains. The [local-first guide](../../../docs/user/guide/local-first.md#decision-model-pruning) explains how to connect a decision service.
 
 ### Prepared conversations, search, and Auto review
 

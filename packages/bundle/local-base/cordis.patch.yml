@@ -19,6 +19,10 @@
 #           prechat: true               # optional: the route accepts /prechat conversations
 #           served: My-Model-Folder     # optional: the id the server reports for this model, when not `model`
 #           probe: model                # optional: path below the server URL that reports the served model (`models`)
+#       compaction:                     # optional, for every route (the defaults below)
+#         thresholdRatio: 0.80          # where the Laya pass and the summary compaction start, as a share of the window
+#         targetRatio: 0.25             # Laya: share of the window the request should occupy after the pass
+#         minBudgetRatio: 0.25          # Laya: share of the window always given to the best judged items
 #
 # Values are read as written, so they must be literals (no `!!js`).
 - insert:
@@ -99,7 +103,7 @@
 - id: compaction-basic
   config:
     auto: true
-    thresholdRatio: 0.80
+    thresholdRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.thresholdRatio ?? 0.80"
     headroomTokens: 0
     retainRatio: 0.16
     maxTokens: 32768
@@ -143,9 +147,9 @@
                 .filter(route => route.laya)
                 .map(route => ({ provider: route.provider, model: route.model, url: `${process.env.DSH_LOCAL_LLM_URL || 'http://127.0.0.1:8080/v1'}/laya/compact` }))
             : []
-        thresholdRatio: 0.80
-        targetRatio: 0.25
-        minBudgetRatio: 0.25
+        thresholdRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.thresholdRatio ?? 0.80"
+        targetRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.targetRatio ?? 0.25"
+        minBudgetRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.minBudgetRatio ?? 0.25"
         timeoutMs: 120000
 
     # Web search providers beside the DeepSeek ones; select one with `searchProvider` on the `web` row.

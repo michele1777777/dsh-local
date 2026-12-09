@@ -35,8 +35,8 @@ A Web profile lists `@deepseek-ai/dsh-web-app`, then [`@deepseek-ai/dsh-local-we
 
 | Row | Setting |
 |---|---|
-| `laya-pruner` | Enabled when `DSH_LAYA` is `resident` or `managed`; same 80% threshold as compaction, 25% target, 120-second timeout |
-| `compaction-basic` | Automatic at 80%, 16% retained, 32768-token summaries; local routes summarize through their `-summary` twin |
+| `laya-pruner` | Enabled when `DSH_LAYA` is `resident` or `managed`; same threshold as compaction, target and minimum budget from the `compaction` block of the `local-models` row (80%, 25%, 25% by default), 120-second timeout |
+| `compaction-basic` | Automatic at the `local-models` row's `compaction.thresholdRatio` (80% by default), 16% retained, 32768-token summaries; local routes summarize through their `-summary` twin |
 | `tool-result-pruner` | Disabled |
 | Every other row | As in the Web app's `presets/standard.patch.yml` |
 

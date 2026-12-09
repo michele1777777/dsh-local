@@ -28,9 +28,12 @@ const routes: LocalRoute[] = [
   { provider: 'c', model: 'c-1', laya: true, prechat: true },
 ]
 
-function compose(localRoutes?: LocalRoute[]): EntryOptions[] {
+/** The optional `compaction` block of the `local-models` row. */
+interface LocalCompaction { thresholdRatio?: number; targetRatio?: number; minBudgetRatio?: number }
+
+function compose(localRoutes?: LocalRoute[], compaction?: LocalCompaction): EntryOptions[] {
   const warnings: string[] = []
-  const user: PatchOptions[] = localRoutes ? [{ id: 'local-models', config: { routes: localRoutes } }] : []
+  const user: PatchOptions[] = localRoutes ? [{ id: 'local-models', config: { routes: localRoutes, ...(compaction && { compaction }) } }] : []
   const entries = applyEntryPatches([], [...load('base/cordis.patch.yml'), ...load('local-base/cordis.patch.yml'), ...user], (message) => {
     warnings.push(message)
   })
@@ -42,8 +45,8 @@ function compose(localRoutes?: LocalRoute[]): EntryOptions[] {
  * Evaluates a `!!js` value as the loader does, with `env` in place of the process environment and a loader whose
  * tree holds the composed entries (the `local-models` row patched with `localRoutes` when given).
  */
-function withEnv(value: unknown, env: Record<string, string>, localRoutes?: LocalRoute[]): unknown {
-  const entries = compose(localRoutes).map(options => ({ options }))
+function withEnv(value: unknown, env: Record<string, string>, localRoutes?: LocalRoute[], compaction?: LocalCompaction): unknown {
+  const entries = compose(localRoutes, compaction).map(options => ({ options }))
   const ctx = { process: { env }, get: (name: string) => name === 'loader' ? { entries: () => entries.values() } : undefined }
   return evaluate(ctx, (value as { __jsExpr: string }).__jsExpr)
 }
@@ -85,6 +88,16 @@ describe('dsh-local-base bundle', () => {
       { provider: 'a', model: 'a-1', url: 'http://gpu.example:8080/v1/laya/compact' },
       { provider: 'c', model: 'c-1', url: 'http://gpu.example:8080/v1/laya/compact' },
     ])
+  })
+
+  it('starts the Laya pass and the summary at the threshold of the local-models row, with its Laya budget', () => {
+    const basic = row(compose(), 'compaction-basic')!.config as { thresholdRatio: unknown }
+    const laya = row(compose(), 'laya-pruner')!.config as { thresholdRatio: unknown; targetRatio: unknown; minBudgetRatio: unknown }
+    const ratios = (compaction?: LocalCompaction) => [basic.thresholdRatio, laya.thresholdRatio, laya.targetRatio, laya.minBudgetRatio]
+      .map(value => withEnv(value, {}, routes, compaction))
+    expect(ratios()).toEqual([0.8, 0.8, 0.25, 0.25])
+    expect(ratios({ thresholdRatio: 0.85, targetRatio: 0.35, minBudgetRatio: 0.35 })).toEqual([0.85, 0.85, 0.35, 0.35])
+    expect(ratios({ minBudgetRatio: 0.3 })).toEqual([0.8, 0.8, 0.25, 0.3])
   })
 
   it('inserts prepared conversations, Laya, and both search providers from its own dependencies, with Exa searching by default', () => {

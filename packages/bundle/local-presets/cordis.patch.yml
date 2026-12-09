@@ -96,16 +96,18 @@
                       .filter(route => route.laya)
                       .map(route => ({ provider: route.provider, model: route.model, url: `${process.env.DSH_LOCAL_LLM_URL || 'http://127.0.0.1:8080/v1'}/laya/compact` }))
                   : []
-              thresholdRatio: 0.80
+              # The ratios come from the `compaction` block of the `local-models` row (defaults 0.80 / 0.25 / 0.25).
+              thresholdRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.thresholdRatio ?? 0.80"
               headroomTokens: 0
-              targetRatio: 0.25
-              minBudgetRatio: 0.25
+              targetRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.targetRatio ?? 0.25"
+              minBudgetRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.minBudgetRatio ?? 0.25"
               timeoutMs: 120000
           - id: compaction-basic
             name: '@deepseek-ai/dsh-compaction-basic'
             config:
               auto: true
-              thresholdRatio: 0.80
+              # The same trigger as the Laya pass, so the summary never starts before it.
+              thresholdRatio: !!js "[...ctx.get('loader')?.entries() ?? []].find(entry => entry.options.id === 'local-models')?.options.config?.compaction?.thresholdRatio ?? 0.80"
               headroomTokens: 0
               retainRatio: 0.16
               maxTokens: 32768

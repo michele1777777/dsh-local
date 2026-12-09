@@ -66,6 +66,10 @@ kind: "package-bundle"
         summary: my-model-summary     # optional: reasoning-off twin that writes the compaction summaries
         laya: true                    # optional: the server answers POST /v1/laya/compact (DSH_LAYA=managed)
         prechat: true                 # optional: the route accepts /prechat conversations
+    compaction:                       # optional, for every route (defaults shown)
+      thresholdRatio: 0.80            # where the Laya pass and the summary compaction start, as a share of the window
+      targetRatio: 0.25               # Laya: share of the window the request should occupy after the pass
+      minBudgetRatio: 0.25            # Laya: share of the window always given to the best judged items
 
 # The routes themselves. The patch replaces the row's whole config, so list every route here.
 - id: llm-pi-ai
@@ -97,13 +101,13 @@ kind: "package-bundle"
 
 ### 摘要路由
 
-该 bundle 替换 host 的 `compaction-basic` 行：在窗口 80% 处自动压缩，不留余量，保留 16% 的上下文，摘要预算为 32768 个 token。它禁用 host 的 `tool-result-pruner`，因此工具输出不会按大小截断。它的 `modelPolicies` 将每个带 `summary` 的 `local-models` 路由的摘要发送到该孪生路由，后者访问同一个服务器进程和模型。其他路由与 `dsh-base` 中一样，用自己的模型生成摘要。ACP 和 headless profile 使用这一 host 行；Web 和 TUI 会话使用 [`dsh-local-presets`](../local-presets/README.zh.md) 中的等效行。
+该 bundle 替换 host 的 `compaction-basic` 行：在 `local-models` 行的 `compaction.thresholdRatio` 处自动压缩（默认为窗口的 80%），不留余量，保留 16% 的上下文，摘要预算为 32768 个 token。它禁用 host 的 `tool-result-pruner`，因此工具输出不会按大小截断。它的 `modelPolicies` 将每个带 `summary` 的 `local-models` 路由的摘要发送到该孪生路由，后者访问同一个服务器进程和模型。其他路由与 `dsh-base` 中一样，用自己的模型生成摘要。ACP 和 headless profile 使用这一 host 行；Web 和 TUI 会话使用 [`dsh-local-presets`](../local-presets/README.zh.md) 中的等效行。
 
 之所以需要孪生路由，是因为摘要请求沿用对话路由的推理级别，而 `compaction-basic` 没有推理设置。以 `xhigh` 撰写的摘要可能把全部输出预算用于思考而不返回文本，导致压缩失败。
 
 ### Laya 修剪
 
-`DSH_LAYA=resident` 将每次修剪发送到 `LAYA_URL` 的决策服务；任何实现了[决策服务协议](../../compaction/compaction-laya-pruner/README.zh.md#decision-service-protocol)的服务都可以使用，包括 Laya。`DSH_LAYA=managed` 将标记了 `laya` 的 `local-models` 路由的修剪发送到 `<DSH_LOCAL_LLM_URL>/laya/compact`，由支持该端点的模型服务器在从自身缓存借出的内存中运行临时决策 worker；其他路由仍使用常驻服务。修剪在压缩阈值处运行并保留原文行；压力仍然存在时，摘要压缩照常运行。[本地优先指南](../../../docs/user/guide/local-first.zh.md#decision-model-pruning)说明了如何连接决策服务。
+`DSH_LAYA=resident` 将每次修剪发送到 `LAYA_URL` 的决策服务；任何实现了[决策服务协议](../../compaction/compaction-laya-pruner/README.zh.md#decision-service-protocol)的服务都可以使用，包括 Laya。`DSH_LAYA=managed` 将标记了 `laya` 的 `local-models` 路由的修剪发送到 `<DSH_LOCAL_LLM_URL>/laya/compact`，由支持该端点的模型服务器在从自身缓存借出的内存中运行临时决策 worker；其他路由仍使用常驻服务。修剪在压缩阈值处运行并保留原文行，直到 `local-models` 行 `compaction` 块中的 `targetRatio` 和 `minBudgetRatio`；压力仍然存在时，摘要压缩照常运行。[本地优先指南](../../../docs/user/guide/local-first.zh.md#decision-model-pruning)说明了如何连接决策服务。
 
 ### 预备对话、搜索和 Auto 审查
 

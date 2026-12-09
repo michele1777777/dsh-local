@@ -35,8 +35,8 @@ Web profile 依次列出 `@deepseek-ai/dsh-web-app`、[`@deepseek-ai/dsh-local-w
 
 | 行 | 设置 |
 |---|---|
-| `laya-pruner` | `DSH_LAYA` 为 `resident` 或 `managed` 时启用；阈值与压缩相同（80%），目标 25%，超时 120 秒 |
-| `compaction-basic` | 在 80% 处自动压缩，保留 16%，摘要 32768 个 token；本地路由通过各自的 `-summary` 孪生路由生成摘要 |
+| `laya-pruner` | `DSH_LAYA` 为 `resident` 或 `managed` 时启用；阈值与压缩相同，目标和最低预算取自 `local-models` 行的 `compaction` 块（默认 80%、25%、25%），超时 120 秒 |
+| `compaction-basic` | 在 `local-models` 行的 `compaction.thresholdRatio` 处自动压缩（默认 80%），保留 16%，摘要 32768 个 token；本地路由通过各自的 `-summary` 孪生路由生成摘要 |
 | `tool-result-pruner` | 禁用 |
 | 其他所有行 | 与 Web 应用的 `presets/standard.patch.yml` 相同 |
 
