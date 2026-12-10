@@ -8,7 +8,9 @@
  * are replaced by one `notice` user message; truncated tool outputs and user messages keep only their
  * chosen lines, and a gap in a file `read` output names the hidden file lines and the read that restores them.
  * `/prune` runs the pass at once, below the threshold.
- * The latest call of each `pinnedTools` tool is never pruned. Every replacement follows a `compaction/prune`
+ * The latest call of each `pinnedTools` tool is never pruned, nor the latest tool output that carries each line
+ * starting with a `pinnedMarkers` marker (a guide a command printed for the work in progress, say), for the most
+ * recent {@link MAX_PINNED_MARKERS} such lines. Every replacement follows a `compaction/prune`
  * shadow-price event, so all model-visible changes are logged. On any service failure nothing is replaced
  * and `compaction-basic` decides as usual; it also still runs when the pruned context stays above its own
  * threshold.
@@ -162,6 +164,12 @@ export interface LayaPrunerConfig {
    */
   pinnedTools?: string[]
   /**
+   * Line prefixes that pin a tool output: the latest output with each distinct line that starts with one of them is
+   * never pruned, for the most recent {@link MAX_PINNED_MARKERS} distinct lines. A program prints such a line to keep
+   * what it printed (a guide for the work in progress) in the context while the work goes on.
+   */
+  pinnedMarkers?: string[]
+  /**
    * `pass` runs the pruning pass; `projection` only registers the `laya-pruner/rewrite` message projection.
    * Hosts that mount the pass per session (TUI, Web) need the projection at host level so stored sessions
    * containing rewrites can be resumed before any session plugin loads.
@@ -180,8 +188,33 @@ export const Config: z<LayaPrunerConfig> = z.object({
   timeoutMs: z.number().step(1).min(1000).default(120000),
   keepReasoning: z.union([z.const('last'), z.const('open-turn')]).default('last'),
   pinnedTools: z.array(z.string()).default(['todo_write']),
+  pinnedMarkers: z.array(z.string().min(1)).default(['pinned-context:']),
   mode: z.union([z.const('pass'), z.const('projection')]).default('pass'),
 })
+
+/** Most distinct marker lines whose latest output a pass keeps. */
+export const MAX_PINNED_MARKERS = 4
+
+/**
+ * The tool calls whose output is pinned by a marker line: for each distinct line that starts with a marker, its
+ * latest output, for the most recent {@link MAX_PINNED_MARKERS} lines.
+ * @param tools - tool outputs by call id, in surface order.
+ * @param markers - the configured line prefixes.
+ * @returns the call ids to keep.
+ */
+export function markedCalls(tools: ReadonlyMap<string, { text: string }>, markers: readonly string[]): string[] {
+  if (markers.length === 0) return []
+  const latest = new Map<string, string>()
+  for (const [id, node] of tools) {
+    for (const line of node.text.split('\n')) {
+      if (!markers.some(marker => line.startsWith(marker))) continue
+      // Re-inserting moves the line to the end, so the map's order is the order of the latest outputs.
+      latest.delete(line)
+      latest.set(line, id)
+    }
+  }
+  return [...new Set([...latest.values()].slice(-MAX_PINNED_MARKERS))]
+}
 
 interface ServiceItem {
   id: string
@@ -518,7 +551,7 @@ export function apply(ctx: Context, config: LayaPrunerConfig): void {
         if (cfg.pinnedTools.includes(use.name)) latestPinned.set(use.name, use.id)
       }
     }
-    const pinnedCalls = new Set(latestPinned.values())
+    const pinnedCalls = new Set([...latestPinned.values(), ...markedCalls(snap.tools, cfg.pinnedMarkers)])
     const pinned = (it: ServiceItem): boolean => it.kind === 'tool' && pinnedCalls.has(it.id)
 
     // Index decisions by tool-call id and by message event index ("m<index>" ids from the service).

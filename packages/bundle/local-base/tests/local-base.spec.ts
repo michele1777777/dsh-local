@@ -54,6 +54,14 @@ function withEnv(value: unknown, env: Record<string, string>, localRoutes?: Loca
 const row = (entries: EntryOptions[], id: string) => entries.find(entry => entry.id === id)
 
 describe('dsh-local-base bundle', () => {
+  it('mounts the hook bridge off, for a user row to turn on with its hook file, and context-files with no snapshot file', () => {
+    expect(row(compose(), 'hooks-claude-code')).toMatchObject({ name: '@deepseek-ai/dsh-hooks-claude-code', disabled: true })
+    expect(row(compose(), 'context-files')?.config).toEqual({ files: [], onlyIn: [], snapshot: [] })
+    const user: PatchOptions[] = [{ id: 'hooks-claude-code', disabled: false, config: { configPath: '/x/hooks.json' } }]
+    const entries = applyEntryPatches([], [...load('base/cordis.patch.yml'), ...load('local-base/cordis.patch.yml'), ...user], () => {}).data
+    expect(row(entries, 'hooks-claude-code')).toMatchObject({ disabled: false, config: { configPath: '/x/hooks.json' } })
+  })
+
   it('names no model: routes come from the user layer, listed on a data row that never mounts', () => {
     const entries = compose()
     expect(row(entries, 'llm-pi-ai')?.config).toBeUndefined()

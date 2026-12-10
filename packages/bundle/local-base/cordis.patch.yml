@@ -75,12 +75,30 @@
 #         - docs/architecture.md
 #       onlyIn:
 #         - .studio/state.json
+#
+# `snapshot` files enter as text with the pointer note (`mode: pointer`), as they are when it is added, and come back
+# after compaction as they are then: a file a program rewrites with what the current work needs.
 - insert:
     - id: context-files
       name: '@deepseek-ai/dsh-context-files'
       config:
         files: []
         onlyIn: []
+        snapshot: []
+
+# Hooks in Claude Code's format (`PreToolUse` can ask the user before a tool runs). Mounted off: a user patch row turns
+# it on with the hook file to read, for example the one `studio setup` writes:
+#
+#   - id: hooks-claude-code
+#     disabled: false
+#     config:
+#       configPath: /path/to/hooks.json
+- insert:
+    - id: hooks-claude-code
+      name: '@deepseek-ai/dsh-hooks-claude-code'
+      disabled: true
+      config:
+        configPath: ''
 
 # A Session on a local route is ready only while the model server reports that route's model: the server at
 # DSH_LOCAL_LLM_URL is asked `GET <probe>` (default `models`) when the Session opens, on every model change, and again

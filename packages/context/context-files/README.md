@@ -48,6 +48,7 @@ The plugin is a host listener, so it covers every Session and every preset of th
 | `maxBytes` | `32768` | Most bytes of one file that enter the context; a longer file is cut there, with a note that names the file. |
 | `mode` | `content` | `content`: the files' text enters the context. `pointer`: only a fixed note that names the files and tells the model to read them with its file tool, at the start of a session and after compaction; the note is never replaced while it is visible. |
 | `note` | `''` | Lines added to the pointer note, such as who keeps which file up to date. Pointer mode only. |
+| `snapshot` | `[]` | Files whose text enters with the pointer note, as they are when the note is added (start of a session, after compaction), and is not replaced while the note is visible: a file a program rewrites with what the current work needs comes back after compaction as it is then. In `content` mode they are kept like `files`. |
 
 <a id="behavior"></a>
 ## Behavior
@@ -63,7 +64,7 @@ Before each step the plugin looks for its latest message in the Session's visibl
 
 A user-role message wrapped in `<system-reminder>`: one line saying the files are added again after compaction and that the file on disk is the latest version, then each file as `<file path="…">…</file>`, with `[cut: the file is longer; read <path> for the rest]` when it passed `maxBytes`.
 
-In pointer mode: the same frame with the paths of the files that exist, the instruction to read each now and again after compaction or whenever it is needed, and the configured `note`; no file text.
+In pointer mode: the same frame with the paths of the files that exist, the instruction to read each now and again after compaction or whenever it is needed, and the configured `note`; no file text. Then the text of the `snapshot` files that exist, each as `<file path="…">…</file>`, after a line saying it is the text as it was when the note was written.
 
 #### Token effect
 
@@ -71,7 +72,7 @@ The size of the listed files, once: a changed file replaces its older copy inste
 
 #### KV Cache effect
 
-The first copy, and the copy after a compaction, is appended at the end of the request, so the prefix before it stays cached. A changed copy replaces the older one where it stands: the request differs from the cached prefix from that point, and the model server processes everything after it again, once per turn that starts after a file changed. Keep listed files that change often (such as a state file rewritten by every command) in mind: each change costs that reprocessing. Pointer mode never rewrites the history: its note does not depend on the files' text, so a changed file costs no reprocessing (a hybrid model such as Qwen4-35B-A3B served by Abyss otherwise reads the whole prompt again).
+The first copy, and the copy after a compaction, is appended at the end of the request, so the prefix before it stays cached. A changed copy replaces the older one where it stands: the request differs from the cached prefix from that point, and the model server processes everything after it again, once per turn that starts after a file changed. Keep listed files that change often (such as a state file rewritten by every command) in mind: each change costs that reprocessing. Pointer mode never rewrites the history: its note (with the `snapshot` text taken when it was added) is never replaced while visible, so a changed file costs no reprocessing (a hybrid model such as Qwen4-35B-A3B served by Abyss otherwise reads the whole prompt again).
 
 ## Known Limitations and Deferred Work
 

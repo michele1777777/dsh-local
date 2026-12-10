@@ -32,6 +32,7 @@ import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import * as laya from '../src/index.ts'
 import type { LayaPrunerConfig } from '../src/index.ts'
+import { markedCalls, MAX_PINNED_MARKERS } from '../src/index.ts'
 import { LAYA_GAP_NOTE, layaRewriteProjection } from '../src/projection.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -889,6 +890,39 @@ describe('applying decisions', () => {
         expect(end!.data.items.map(i => i.action)).toEqual(['DROP', 'DROP'])
       }
     }
+  })
+
+  it('keeps the latest output of each pinned-context line, and prunes older ones as decided', async () => {
+    const service = await startLaya(() => items(tool('b1', 'DROP', 3), tool('b2', 'DROP', 3), tool('b3', 'DROP', 1)))
+    const { ctx, adapter } = await harness({ url: service.url })
+    const session = ctx.sessions.create(SessionId('pinned-markers'))
+    const t = new Transcript(session)
+    t.startTurn()
+    t.system('sys')
+    t.user('Make the sounds')
+    const guide = 'Saved.\n\npinned-context: guide assets/audio.md\nThe rules.'
+    const old = t.agent([call('b1', 'bash', { command: 'studio audio inspect a.wav' })], { b1: guide })
+    const latest = t.agent([call('b2', 'bash', { command: 'studio audio inspect b.wav' })], { b2: guide })
+    const plain = t.agent([call('b3', 'bash', { command: 'ls' })], { b3: 'a.wav b.wav' })
+    t.agent([text('working')])
+    t.endTurn()
+    t.startTurn()
+    t.user('Continue')
+    t.agent([text('still working')])
+    adapter.contextWindow = windowFor(ctx, session)
+    await preStep(ctx, session)
+    expect(session.surface.nodes).not.toContain(old.seq)
+    expect(session.surface.nodes).not.toContain(plain.seq)
+    expect(session.surface.nodes).toContain(latest.seq)
+    expect(toolOutput(session, 'b2')).toBe(guide)
+  })
+
+  it('pins the latest output of the most recent marker lines only', () => {
+    const tools = new Map(['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) => [id, { text: `x\npinned-context: guide ${index % 5}\ny` }]))
+    // Lines 0..4: line 0 was printed again by f, so the four most recent lines are 2, 3, 4 and 0.
+    expect(markedCalls(tools, ['pinned-context:'])).toEqual(['c', 'd', 'e', 'f'])
+    expect(markedCalls(tools, [])).toEqual([])
+    expect(MAX_PINNED_MARKERS).toBe(4)
   })
 
   it('keeps the projected rewrites and replacements across resume', async () => {

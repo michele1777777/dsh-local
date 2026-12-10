@@ -3049,6 +3049,9 @@ importers:
       '@deepseek-ai/dsh-foreground-commands':
         specifier: workspace:*
         version: link:../../guard/foreground-commands
+      '@deepseek-ai/dsh-hooks-claude-code':
+        specifier: workspace:*
+        version: link:../../experimental/hooks-claude-code
       '@deepseek-ai/dsh-local-model-readiness':
         specifier: workspace:*
         version: link:../../llm/local-model-readiness

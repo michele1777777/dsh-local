@@ -227,6 +227,47 @@ describe('context-files pointer mode', () => {
     expect(again).toBe(first)
   })
 
+  it('adds the snapshot files as text with the note, keeps that text while the note is visible, and takes the new text after compaction', async () => {
+    const { session, write, step } = await setup({ files: ['state.md'], mode: 'pointer', snapshot: ['guides.md', 'absent.md'] })
+    write('state.md', 'state\n')
+    write('guides.md', 'guide for task 1\n')
+    const [first] = await step(1, 1)
+    expect(first).toContain('`state.md`')
+    expect(first).not.toContain('state\n')
+    expect(first).toContain('<file path="guides.md">\nguide for task 1\n</file>\n</system-reminder>')
+    expect(first).not.toContain('absent.md')
+    write('guides.md', 'guide for task 2\n')
+    expect(await step(2, 1)).toEqual([])
+    const events = session.snapshotEvents().filter(event => event.type === 'user/message')
+    const firstEvent = events[0]
+    const lastEvent = events.at(-1)
+    if (firstEvent === undefined || lastEvent === undefined) throw new Error('no messages recorded')
+    session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'summary' }], source: { kind: 'compaction-basic' } }), {
+      surfaceOp: { op: 'replace', startSeq: firstEvent.seq, endSeq: lastEvent.seq },
+      sourceEventSeqs: events.map(event => event.seq),
+    })
+    const [again] = await step(2, 2)
+    expect(again).toContain('guide for task 2')
+    expect(again).not.toContain('guide for task 1')
+  })
+
+  it('adds snapshot files alone when no pointer file exists, and keeps them up to date in content mode', async () => {
+    const pointer = await setup({ files: ['missing.md'], mode: 'pointer', snapshot: ['guides.md'] })
+    pointer.write('guides.md', 'only the guide\n')
+    const [alone] = await pointer.step(1, 1)
+    expect(alone).toContain('only the guide')
+    expect(alone).not.toContain('Project files you must read')
+    const content = await setup({ files: [], snapshot: ['guides.md'] })
+    content.write('guides.md', 'version 1\n')
+    expect((await content.step(1, 1))[0]).toContain('version 1')
+    content.write('guides.md', 'version 2\n')
+    await content.step(2, 1)
+    const texts = content.session.snapshotEvents().flatMap(event => event.type === 'user/message' && event.data.source.kind === 'context-files'
+      ? [event.data.content.map(block => (block.type === 'text' ? block.text : '')).join('')]
+      : [])
+    expect(texts.at(-1)).toContain('version 2')
+  })
+
   it('leaves an older copy of the files in place until compaction', async () => {
     const { write, step } = await setup({ files: ['docs/architecture.md'], mode: 'pointer' })
     write('docs/architecture.md', 'the map\n')

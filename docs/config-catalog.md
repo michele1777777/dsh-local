@@ -1015,7 +1015,7 @@ export interface ModelCompactPolicyConfig extends CompactionPolicyConfig {
 ## `@deepseek-ai/dsh-compaction-laya-pruner`
 
 - `inject`: `tokenMeter` · `llm` · `sessions`
-- `source`: [`packages/compaction/compaction-laya-pruner/src/index.ts:121`](../packages/compaction/compaction-laya-pruner/src/index.ts)
+- `source`: [`packages/compaction/compaction-laya-pruner/src/index.ts:127`](../packages/compaction/compaction-laya-pruner/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the Laya pruning pass. */
@@ -1059,6 +1059,12 @@ export interface LayaPrunerConfig {
    */
   pinnedTools?: string[]
   /**
+   * Line prefixes that pin a tool output: the latest output with each distinct line that starts with one of them is
+   * never pruned, for the most recent {@link MAX_PINNED_MARKERS} distinct lines. A program prints such a line to keep
+   * what it printed (a guide for the work in progress) in the context while the work goes on.
+   */
+  pinnedMarkers?: string[]
+  /**
    * `pass` runs the pruning pass; `projection` only registers the `laya-pruner/rewrite` message projection.
    * Hosts that mount the pass per session (TUI, Web) need the projection at host level so stored sessions
    * containing rewrites can be resumed before any session plugin loads.
@@ -1095,7 +1101,7 @@ export interface ToolResultPruneConfig {
 ## `@deepseek-ai/dsh-context-files`
 
 - `inject`: `agents` · `sessionProjections` · `workingDirectory`
-- `source`: [`packages/context/context-files/src/index.ts:38`](../packages/context/context-files/src/index.ts)
+- `source`: [`packages/context/context-files/src/index.ts:51`](../packages/context/context-files/src/index.ts)
 
 ```ts config-catalog
 /** Plugin configuration. */
@@ -1114,6 +1120,19 @@ export interface Config {
   onlyIn?: string[]
   /** Most bytes of one file that enter the context; a longer file is cut there, with a note. Defaults to 32768. */
   maxBytes?: number
+  /**
+   * `content` (the default): the files' text enters the context, and a changed file takes the place of the older
+   * copy at the next turn. `pointer`: only a fixed note that names the files and asks the model to read them, added
+   * at the start of a session and after compaction, never replaced while it is visible.
+   */
+  mode?: 'content' | 'pointer'
+  /** Lines added to the pointer note, such as who keeps which file up to date. Pointer mode only. */
+  note?: string
+  /**
+   * Files whose text enters with the pointer note, as they are when the note is added (start of a session, after
+   * compaction), and is not replaced while the note is visible. In `content` mode they are kept like `files`.
+   */
+  snapshot?: string[]
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-context-files -->
@@ -6141,7 +6160,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tui-app`
 
 - `inject`: `agentDefaultModel` · `agents` · `attachments` · `sessionController` · `sessionQuery` · `sessionProjections` · `sessions`
-- `source`: [`packages/bundle/tui-app/src/index.ts:61`](../packages/bundle/tui-app/src/index.ts)
+- `source`: [`packages/bundle/tui-app/src/index.ts:62`](../packages/bundle/tui-app/src/index.ts)
 
 ```ts config-catalog
 /** Startup request for the terminal chat, normally supplied by `tui-startup`. */

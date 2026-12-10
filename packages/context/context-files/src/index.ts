@@ -12,7 +12,10 @@
  * With `mode: 'pointer'` the files' text stays out of the context: a short fixed note names them and tells the
  * model to read them, at the start of a session and again after compaction. The note does not change when a file
  * does, so the history before it is never rewritten and the model server can keep the conversation it holds (a
- * hybrid model such as Qwen4 reads the whole prompt again when an earlier message changes).
+ * hybrid model such as Qwen4 reads the whole prompt again when an earlier message changes). `snapshot` files enter
+ * with the note as text, as they are when the note is added, and are not replaced while it is visible: a file that a
+ * program rewrites with what the current work needs (the guides of a task, say) comes back after compaction as it is
+ * then, at no cost to the conversation the server keeps.
  *
  * @module @deepseek-ai/dsh-context-files
  */
@@ -68,6 +71,11 @@ export interface Config {
   mode?: 'content' | 'pointer'
   /** Lines added to the pointer note, such as who keeps which file up to date. Pointer mode only. */
   note?: string
+  /**
+   * Files whose text enters with the pointer note, as they are when the note is added (start of a session, after
+   * compaction), and is not replaced while the note is visible. In `content` mode they are kept like `files`.
+   */
+  snapshot?: string[]
 }
 
 /** Runtime schema for {@link Config}. */
@@ -77,6 +85,7 @@ export const Config: z<Config> = z.object({
   maxBytes: z.natural().default(32768),
   mode: z.union(['content', 'pointer'] as const).default('content'),
   note: z.string().default(''),
+  snapshot: z.array(z.string().min(1)).default([]),
 })
 
 /** One file as it enters the context. */
@@ -113,12 +122,7 @@ function escapeFrame(text: string): string {
  * @returns the reminder that carries them.
  */
 export function render(files: readonly ContextFile[]): string {
-  const blocks = files.map(file => [
-    `<file path="${file.path.replaceAll('"', '&quot;')}">`,
-    escapeFrame(file.text).trimEnd(),
-    ...file.truncated ? [`[cut: the file is longer; read ${file.path} for the rest]`] : [],
-    '</file>',
-  ].join('\n'))
+  const blocks = fileBlocks(files)
   return [
     '<system-reminder>',
     'Project files kept in your context. They are added again after the conversation is compacted; the file on disk is the latest version.',
@@ -129,18 +133,41 @@ export function render(files: readonly ContextFile[]): string {
 }
 
 /**
- * The model-facing note of pointer mode: the files by path, without their text.
+ * The text blocks of some files, each framed by its path.
+ * @param files - the files, in configured order.
+ * @returns one block per file.
+ */
+function fileBlocks(files: readonly ContextFile[]): string[] {
+  return files.map(file => [
+    `<file path="${file.path.replaceAll('"', '&quot;')}">`,
+    escapeFrame(file.text).trimEnd(),
+    ...file.truncated ? [`[cut: the file is longer; read ${file.path} for the rest]`] : [],
+    '</file>',
+  ].join('\n'))
+}
+
+/**
+ * The model-facing note of pointer mode: the files by path, without their text, then the snapshot files' text.
  * @param paths - the paths of the files that exist, in configured order.
  * @param note - extra lines from the configuration, or empty.
+ * @param snapshot - the snapshot files that exist, with their text.
  * @returns the reminder.
  */
-export function renderPointer(paths: readonly string[], note = ''): string {
+export function renderPointer(paths: readonly string[], note = '', snapshot: readonly ContextFile[] = []): string {
   return [
     '<system-reminder>',
-    `Project files you must read: ${paths.map(path => `\`${path}\``).join(', ')}. Their text is not in your context.`,
-    '- Read each of them now with your file tool, before you continue the work. This note comes back after the conversation is compacted: read them again then.',
-    '- Read them again whenever you need what they hold. The file on disk is always the latest version.',
+    ...paths.length === 0 ? [] : [
+      `Project files you must read: ${paths.map(path => `\`${path}\``).join(', ')}. Their text is not in your context.`,
+      '- Read each of them now with your file tool, before you continue the work. This note comes back after the conversation is compacted: read them again then.',
+      '- Read them again whenever you need what they hold. The file on disk is always the latest version.',
+    ],
     ...note.trim() === '' ? [] : note.trim().split('\n').map(line => line.trimEnd()),
+    ...snapshot.length === 0 ? [] : [
+      '',
+      'These files are added as they were when this note was written; it comes back with their text after the conversation is compacted. Read a file again when you need its latest version.',
+      '',
+      ...fileBlocks(snapshot),
+    ],
     '</system-reminder>',
   ].join('\n')
 }
@@ -181,11 +208,13 @@ function replaceCopy(session: Session, older: { seq: number; text: string }, cop
  * @returns when the projection is ready.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  const files = config.files
+  const pointer = config.mode === 'pointer'
+  const snapshot = config.snapshot ?? []
+  // In content mode a snapshot file is kept up to date like the others.
+  const files = pointer ? config.files : [...config.files, ...snapshot.filter(path => !config.files.includes(path))]
   const onlyIn = config.onlyIn ?? []
   const maxBytes = config.maxBytes ?? 32768
-  const pointer = config.mode === 'pointer'
-  if (files.length === 0) return
+  if (files.length === 0 && (!pointer || snapshot.length === 0)) return
 
   const projectionReady = ctx.sessionProjections.register({
     key: 'contextFiles',
@@ -200,8 +229,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
   })
 
-  /** Read the configured files that exist in the agent's working directory, when it is a marked workspace. */
-  const read = async (agent: Agent, signal: AbortSignal): Promise<ContextFile[]> => {
+  /** Read the given files that exist in the agent's working directory, when it is a marked workspace. */
+  const read = async (agent: Agent, signal: AbortSignal, paths: readonly string[]): Promise<ContextFile[]> => {
     const fileSystem = ctx.get('fs')
     if (fileSystem === undefined) return []
     const cwd = await ctx.workingDirectory.ensure(agent, signal)
@@ -224,7 +253,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       if (!marked) return []
     }
     const found: ContextFile[] = []
-    for (const path of files) {
+    for (const path of paths) {
       try {
         const target = await fileSystem.resolve(path, { cwd, signal })
         const info = await fileSystem.stat(target, signal)
@@ -250,14 +279,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (pointer && visible !== null) return decision
     // A visible copy is refreshed only at the start of a turn.
     if (visible !== null && step !== 1) return decision
-    const found = await read(agent, signal)
-    if (found.length === 0) return decision
-    const text = pointer ? renderPointer(found.map(file => file.path), config.note) : render(found)
+    const found = await read(agent, signal, files)
+    const snapped = pointer && snapshot.length > 0 ? await read(agent, signal, snapshot) : []
+    if (found.length === 0 && snapped.length === 0) return decision
+    const text = pointer ? renderPointer(found.map(file => file.path), config.note, snapped) : render(found)
     if (visible !== null && visible.text === text) return decision
     const copy = createUserMessage({
       content: [{ type: 'text', text }],
       source: pointer
-        ? { kind: name, form: 'notice', summary: `Project files to read: ${found.map(file => file.path).join(', ')}` }
+        ? { kind: name, form: 'notice', summary: [
+          ...found.length === 0 ? [] : [`Project files to read: ${found.map(file => file.path).join(', ')}`],
+          ...snapped.length === 0 ? [] : [`Files added as text: ${snapped.map(file => file.path).join(', ')}`],
+        ].join('; ') }
         : { kind: name, form: 'snapshot', sections: found.map(file => ({ name: file.path, text: file.text })) },
     })
     // Changed files take the place of the older copy: one copy stays in the history.
